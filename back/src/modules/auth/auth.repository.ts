@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager, UniqueConstraintViolationException } from '@mikro-orm/postgresql';
 import { User } from '../../infrastructure/database/entities/user.entity';
-
-/** Normaliza el email para que el índice único signifique lo que se espera (data-model.md #1). */
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
+import { normalizeEmail } from '../../shared/auth/normalize-email';
 
 @Injectable()
 export class AuthRepository {

@@ -3,7 +3,8 @@ import { ConflictException, InternalServerErrorException, UnauthorizedException 
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
-import { AuthRepository, normalizeEmail } from './auth.repository';
+import { AuthRepository } from './auth.repository';
+import { normalizeEmail } from '../../shared/auth/normalize-email';
 import { INVALID_CREDENTIALS_MESSAGE } from '../../shared/auth/auth.constants';
 import type { User } from '../../infrastructure/database/entities/user.entity';
 import type { CreditsService } from '../credits/credits.service';

@@ -19,6 +19,8 @@
     "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json --forceExit",
+    "test:arch": "node --experimental-vm-modules node_modules/jest/bin/jest.js test/architecture",
+    "arch:graph": "depcruise src --config .dependency-cruiser.cjs --output-type dot > architecture.dot",
     "migration:up": "mikro-orm migration:up",
     "seed:admin": "tsx src/infrastructure/database/seeds/run-admin-seed.ts"
   },
@@ -63,6 +65,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
     "@types/supertest": "^7.0.0",
+    "dependency-cruiser": "^18.9.0",
     "jest": "^30.0.0",
     "oxlint": "^1.58.0",
     "prettier": "^3.4.2",

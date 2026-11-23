@@ -55,7 +55,36 @@ $ npm run test:e2e
 
 # test coverage
 $ npm run test:cov
+
+# architecture rules only
+$ npm run test:arch
 ```
+
+### Test de arquitectura
+
+`test/architecture/architecture.spec.ts` verifica las reglas de capas y de estructura de la
+constitución (§3 y §7) y corre dentro de `npm test` (y por lo tanto en CI). Las reglas de
+dependencias están en `.dependency-cruiser.cjs`, cada una con su motivo; el test agrega la
+ubicación de las entidades, la estructura de cada módulo (`.module`, `.controller`, `.service`,
+`.repository` y `dto/`) y la excepción "valores de entidad".
+
+| Regla | Qué prohíbe |
+|-------|-------------|
+| `entities-only-in-infrastructure`, `entity-file-location` | Declarar entidades fuera de `src/infrastructure/database/entities/` |
+| `controller-no-repository` | Que un controller use repositorios o el ORM |
+| `repository-no-upper-layers` / `service-no-controller` | Que un repository dependa de services/controllers/módulos, o un service de controllers |
+| `module-public-surface` | Usar de otro módulo algo que no sea su `.module`, `.service`, `.model` o `dto/` |
+| `pure-domain-logic` | Que un `.model.ts` o utilidad pura use NestJS, MikroORM, caché, DTOs, adapters o infraestructura |
+| `adapter-no-modules` / `adapter-public-surface` | Que un adapter use módulos, o un módulo use el cliente o DTOs crudos de un proveedor |
+| `infrastructure-no-modules` / `shared-no-modules` | Que `infrastructure/` o `shared/` dependan de módulos de dominio |
+| `module-structure` | Un módulo sin alguno de sus cinco elementos |
+| `entity-values-only` | Importar la clase de una entidad desde un controller o archivo puro (sí se permiten sus enums y constantes) |
+
+Las importaciones `import type` no cuentan para las reglas de capas y pureza. Una falla lista
+todas las violaciones con la regla, su motivo y el par `origen → destino`. Para aceptar una
+excepción, declararla en la regla (`pathNot`) con un comentario que la justifique y registrarla
+en el plan de la feature. `npm run arch:graph` genera `architecture.dot` con el grafo de
+dependencias.
 
 ## Deployment
 

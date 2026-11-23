@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { WhoScoredClient } from './who-scored.client';
 import { WhoScoredParser } from './who-scored.parser';
 
+// Parte de la API pública del adapter: los dominios la capturan sin conocer el cliente HTTP
+// (constitución §7, Capa de Adapters).
+export { WhoScoredBlockedException } from './who-scored.client';
+
 const STATS_TABS = ['Summary', 'Offensive', 'Defensive'];
 // Ids reales de los contenedores de pestañas, confirmados en vivo (research.md #4) — la
 // página de equipo tiene dos widgets con pestañas de texto idéntico, el de plantel es este.

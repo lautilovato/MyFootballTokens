@@ -3,7 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { isEmail } from 'class-validator';
 import type { EntityManager } from '@mikro-orm/postgresql';
 import { ADMIN_SEED_ENV, BCRYPT_COST } from '../../../shared/auth/auth.constants';
-import { normalizeEmail } from '../../../modules/auth/auth.repository';
+import { normalizeEmail } from '../../../shared/auth/normalize-email';
 
 const DEFAULT_USERNAME = 'Administrador';
 const MIN_PASSWORD_LENGTH = 8;
