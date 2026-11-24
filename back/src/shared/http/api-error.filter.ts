@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { setAuditErrorCode } from '../logging/audit-context';
 import { CorrelationIdStore } from '../logging/correlation-id.store';
 import { PinoLoggerService } from '../logging/pino-logger.service';
 
@@ -52,6 +53,8 @@ export class ApiErrorFilter implements ExceptionFilter {
       );
     }
 
+    // El código va también a la entrada de auditoría del pedido (18 FR-008, research #6).
+    setAuditErrorCode(response, body.code);
     response.status(status).json({ ...body, correlationId } satisfies ApiErrorBody);
   }
 

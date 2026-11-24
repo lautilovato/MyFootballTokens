@@ -1,18 +1,35 @@
-import { Injectable, LoggerService } from '@nestjs/common';
-import pino, { type Logger } from 'pino';
+import { Inject, Injectable, LoggerService, Optional } from '@nestjs/common';
+import pino, { type DestinationStream, type Logger } from 'pino';
 import { CorrelationIdStore } from './correlation-id.store';
 
 export const CORRELATION_ID_HEADER = 'x-correlation-id';
+
+/**
+ * Destino de los logs. Por defecto, stdout (`LoggingModule`); los e2e lo reemplazan con
+ * `overrideProvider` por un stream en memoria para leer las entradas de auditoría (18 research #11).
+ */
+export const LOG_DESTINATION = Symbol('LOG_DESTINATION');
 
 @Injectable()
 export class PinoLoggerService implements LoggerService {
   readonly pino: Logger;
 
-  constructor() {
-    this.pino = pino({
+  constructor(@Optional() @Inject(LOG_DESTINATION) destination?: DestinationStream) {
+    const options = {
       level: process.env.LOG_LEVEL ?? 'info',
       timestamp: pino.stdTimeFunctions.isoTime,
-    });
+      // Red de seguridad para cualquier log que serialice encabezados (18 FR-011, research #2).
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers["x-api-key"]',
+          'headers.authorization',
+          'headers["x-api-key"]',
+        ],
+        censor: '[REDACTED]',
+      },
+    };
+    this.pino = destination ? pino(options, destination) : pino(options);
   }
 
   log(message: unknown, context?: string): void {

@@ -86,6 +86,56 @@ excepción, declararla en la regla (`pathNot`) con un comentario que la justifiq
 en el plan de la feature. `npm run arch:graph` genera `architecture.dot` con el grafo de
 dependencias.
 
+## Auditoría de web-services
+
+Cada pedido a la API deja una línea de log JSON con `"msg":"audit"` en la salida estándar, en el
+mismo flujo que el resto de los logs (spec `18-auditoria-web-services`). La escribe
+`AuditMiddleware` cuando termina la respuesta, así que también quedan los pedidos rechazados
+(sesión o clave inválidas, validación, límite de frecuencia, ruta inexistente) y los cortados por
+el cliente. Es una auditoría **operativa**: la auditoría financiera sigue en la base de datos.
+
+Para ver todo lo de un pedido, filtrar por su `correlationId` (el mismo que el encabezado
+`x-correlation-id` de la respuesta):
+
+```bash
+$ npm run start:dev | grep '"correlationId":"<id>"'
+```
+
+| Campo | Contenido |
+|-------|-----------|
+| `timestamp` | Inicio del pedido (ISO 8601, UTC). `time` es el momento de escritura. |
+| `correlationId` | Correlation id del pedido. Uno entrante se acepta solo si cumple `^[A-Za-z0-9._-]{1,128}$`; si no, se genera otro. |
+| `actor` | `{ type: "user", userId, username }` (sesión verificada), `{ type: "admin-key" }` (clave válida) o `{ type: "anonymous" }`. Con sesión y clave a la vez, `user` con `adminKey: true`. Un token o una clave inválidos cuentan como anónimo. |
+| `operation` | `method`, `route` (plantilla, p. ej. `/players/:id`), `handler` (`Controller.metodo`) y `path` (ruta pedida, sin query). En una ruta inexistente `route` y `handler` son `null`. |
+| `params` | `path`, `query` y `body` del pedido, saneados (ver abajo). El cuerpo de la respuesta no se registra. |
+| `status` / `outcome` | Código HTTP y `success` (< 400), `error` (≥ 400) o `aborted` (`status: null`). |
+| `errorCode` | Código de error de la respuesta cuando lo hay (controllers con `ApiErrorFilter`). |
+| `durationMs` | Tiempo de ejecución en milisegundos. |
+
+Nivel `info` (30), salvo los 5xx, que van con nivel `error` (50). El esquema completo está en
+`.specify/specs/18-auditoria-web-services/contracts/audit-entry.schema.json`.
+
+**Saneamiento** (`src/shared/logging/audit-redaction.ts`, única lista):
+
+- Se reemplaza por `[REDACTED]` el valor de todo campo, en cualquier nivel, cuyo nombre
+  normalizado (minúsculas, sin `-` ni `_`) sea `password`, `token`, `accesstoken`,
+  `refreshtoken`, `idtoken`, `secret`, `clientsecret`, `apikey`, `xapikey`, `authorization`,
+  `cookie`, `credentials` o `jwt`, o termine en `password`, `secret`, `apikey` o `token`.
+  Identificadores como `tokenId`, `tokens` o `key` (clave de estrategia) quedan visibles.
+- Los emails se enmascaran: `lauti@example.com` → `l***@example.com`.
+- Textos de más de 256 caracteres y arreglos de más de 20 elementos se cortan con una marca;
+  la profundidad máxima es 6; si los parámetros superan 8 KiB, `body` pasa a
+  `{ "[truncated]": true, "originalBytes": N }`. Un cuerpo no JSON se resume como
+  `{ contentType, bytes }`.
+- Los encabezados no se registran. `pino` además censura `authorization` y `x-api-key` en
+  cualquier log que serialice encabezados.
+
+**Exclusiones**: la documentación de la API (`/api`, `/api-json`, `/api-yaml`;
+`AUDIT_EXCLUDED_PATH_PREFIXES`), los handlers marcados con `@SkipAudit('motivo')` y los preflight
+`OPTIONS` de CORS, que no llegan a Nest. Los procesos programados no son pedidos HTTP y tienen sus
+propios logs. Un fallo al armar la entrada no afecta la respuesta: queda un `warn`
+`audit entry failed`.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
