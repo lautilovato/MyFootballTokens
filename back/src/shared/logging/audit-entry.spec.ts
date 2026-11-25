@@ -11,6 +11,7 @@ describe('buildAuditEntry', () => {
     handler: 'PlayerController.findOne',
     pathParams: { id: 'abc' },
     skip: false,
+    skipMetrics: false,
     adminKey: false,
     written: false,
     ...overrides,

@@ -134,7 +134,97 @@ Nivel `info` (30), salvo los 5xx, que van con nivel `error` (50). El esquema com
 `AUDIT_EXCLUDED_PATH_PREFIXES`), los handlers marcados con `@SkipAudit('motivo')` y los preflight
 `OPTIONS` de CORS, que no llegan a Nest. Los procesos programados no son pedidos HTTP y tienen sus
 propios logs. Un fallo al armar la entrada no afecta la respuesta: queda un `warn`
-`audit entry failed`.
+`audit entry failed`. Las sondas de salud y `/metrics` llevan `@SkipAudit` y también
+`@SkipHttpMetrics` (ver "Monitoreo"): son dos exclusiones separadas.
+
+## Monitoreo
+
+Sondas de salud (equivalente a Actuator health) y métricas en formato Prometheus (spec
+`19-monitoreo-actuator-prometheus`). Las rutas están en la raíz, sin prefijo.
+
+### Sondas
+
+| Ruta | Acceso | Respuesta |
+|------|--------|-----------|
+| `GET /health/live` | público | `200 { status: "up", timestamp }`. No consulta dependencias: solo dice que el proceso atiende. |
+| `GET /health/ready` | público | Verifica PostgreSQL y Redis en cada consulta y devuelve `{ status, timestamp, checks[] }`. |
+| `GET /health` | público | Idéntico a `/health/ready`. |
+| `GET /` | público | Sin cambios; para monitoreo usar las sondas de arriba. |
+
+Estados de `/health/ready`:
+
+| `status` | Código | Cuándo |
+|----------|--------|--------|
+| `up` | 200 | Base de datos y caché responden. |
+| `degraded` | 200 | Redis no responde y la base sí: el backend sigue atendiendo desde PostgreSQL (Redis es solo caché). |
+| `down` | 503 | PostgreSQL no responde, sea cual sea la caché. |
+
+Cada elemento de `checks` trae `name` (`database` o `cache`), `critical`, `status` (`up`/`down`),
+`durationMs` y, si cayó, `reason`: `timeout`, `unreachable` o `error`. Nunca hosts, puertos ni
+mensajes de los drivers. Cada verificación tiene un tope de `HEALTH_CHECK_TIMEOUT_MS` (1000 ms por
+defecto) y las dos corren en paralelo, así la sonda responde en ~1 s aunque una dependencia cuelgue.
+
+### Métricas (`GET /metrics`)
+
+Formato de exposición de texto de Prometheus. **Exige la clave administrativa** en `x-api-key`
+(sin ella, `401 UNAUTHENTICATED`). No confundir con `GET /admin/metrics`, el panel de negocio
+para administradores (spec 11), que es otra cosa.
+
+```bash
+$ curl -H "x-api-key: $ADMIN_API_KEY" http://localhost:3000/metrics
+```
+
+| Métrica | Tipo | Etiquetas | Qué mide |
+|---------|------|-----------|----------|
+| `player_market_http_requests_total` | counter | `method`, `route`, `status_code` | Pedidos HTTP atendidos. |
+| `player_market_http_request_duration_seconds` | histogram | `method`, `route` | Duración de los pedidos terminados. Buckets de 1 ms a 10 s. |
+| `player_market_http_errors_total` | counter | `method`, `route`, `status_code`, `error_code` | Pedidos con status ≥ 400. |
+| `player_market_cache_reads_total` | counter | `area`, `result` | Lecturas de caché por área (`ranking`, `players`, `packs`, `quotes`, `admin`) y resultado (`hit`, `miss`, `error`). |
+| `player_market_dependency_up` | gauge | `dependency` | `1`/`0` para `database` y `cache` en la última verificación de `/health/ready`. |
+| `player_market_process_*`, `player_market_nodejs_*` | varios | — | CPU, memoria, event loop, recolección de basura (métricas estándar de `prom-client`). |
+
+- `route` es la plantilla (`/players/:id`), nunca el camino pedido; las rutas inexistentes caen en
+  `unmatched`. Ninguna etiqueta lleva ids, emails ni parámetros.
+- `status_code` vale `aborted` si el cliente cortó antes de la respuesta (no entra al histograma).
+- `error_code` es el código del dominio (`INSUFFICIENT_CREDITS`, `RATE_LIMITED`, …) en los
+  controllers con `ApiErrorFilter`; en el resto vale `none` y el error se ve por `status_code`.
+- En `players`, `packs` y `quotes` una consulta hace dos lecturas (clave de versión + dato), así
+  que su tasa de aciertos incluye las lecturas de versión. `ranking` y `admin` hacen una sola.
+- Las sondas, `/metrics` y la documentación de Swagger no se miden. Los contadores vuelven a cero
+  al reiniciar el proceso.
+
+Toda lectura de caché pasa por `AppCache` (`src/shared/cache/`), que nunca lanza: con Redis caído
+la lectura cuenta como `error` y el service sigue desde la base. El test de arquitectura impide
+usar `cache-manager`, `keyv` o `prom-client` fuera de `src/shared/cache/` y `src/shared/metrics/`.
+
+Consultas de ejemplo (PromQL):
+
+```promql
+# p95 de latencia por ruta, últimos 5 minutos
+histogram_quantile(0.95, sum by (le, route) (rate(player_market_http_request_duration_seconds_bucket[5m])))
+
+# Tasa de error por ruta
+sum by (route) (rate(player_market_http_errors_total[5m])) / sum by (route) (rate(player_market_http_requests_total[5m]))
+
+# Tasa de aciertos de la caché del ranking
+sum(rate(player_market_cache_reads_total{area="ranking",result="hit"}[5m])) / sum(rate(player_market_cache_reads_total{area="ranking"}[5m]))
+```
+
+### Prometheus local
+
+`docker-compose.yml` trae un Prometheus que solo se levanta con el perfil `monitoring`; sin el
+perfil, `docker compose up -d` sigue levantando solo PostgreSQL y Redis.
+
+```bash
+$ docker compose --profile monitoring up -d
+```
+
+Con el backend corriendo (`npm run start:dev`), en `http://localhost:9090/targets` el objetivo
+`back` figura **UP** y lee `/metrics` cada 5 s. La configuración está en
+`monitoring/prometheus.yml`. La clave llega como secreto de compose (`admin_api_key`) desde la
+variable `ADMIN_API_KEY` del entorno o de `back/.env`; no queda escrita en ningún archivo
+versionado. Si el objetivo figura **DOWN** con 401, la variable no llegó: exportarla en la
+terminal antes de `docker compose` y volver a levantar el servicio. Sin Grafana ni alertas.
 
 ## Deployment
 
@@ -150,6 +240,10 @@ $ mau deploy
 With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
 
 ## Observability
+
+> En este proyecto, NestJS Observe es opcional e independiente: solo se activa con
+> `OBSERVE_APP_KEY` y `OBSERVE_APP_SECRET`. Las sondas de salud y las métricas Prometheus propias
+> están en la sección "Monitoreo".
 
 In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
 

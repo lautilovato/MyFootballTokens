@@ -18,6 +18,26 @@ services:
     volumes:
       - redisdata:/data
 
+  # 19-monitoreo-actuator-prometheus: Prometheus local, solo con el perfil `monitoring`
+  # (docker compose --profile monitoring up -d). Lee /metrics del backend en el puerto 3000 de
+  # la máquina de desarrollo con la clave administrativa, que llega como secreto (FR-020).
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [monitoring]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    secrets:
+      - admin_api_key
+
+secrets:
+  # Sale de ADMIN_API_KEY (el entorno o back/.env): la clave no queda en ningún archivo versionado.
+  admin_api_key:
+    environment: ADMIN_API_KEY
+
 volumes:
   pgdata:
   redisdata:

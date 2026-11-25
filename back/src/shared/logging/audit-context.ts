@@ -20,6 +20,8 @@ export interface AuditContext {
   pathParams: Record<string, unknown>;
   /** El handler está excluido con `@SkipAudit`. */
   skip: boolean;
+  /** El handler está excluido de las métricas HTTP con `@SkipHttpMetrics` (spec 19 FR-016). */
+  skipMetrics: boolean;
   /** `ApiKeyGuard` validó la clave administrativa. */
   adminKey: boolean;
   errorCode?: string;
@@ -45,6 +47,7 @@ export function createAuditContext(
     handler: null,
     pathParams: {},
     skip: false,
+    skipMetrics: false,
     adminKey: false,
     written: false,
   };

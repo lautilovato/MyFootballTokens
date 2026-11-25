@@ -109,6 +109,22 @@ module.exports = {
       to: { path: '^src/modules/' },
     },
     {
+      name: 'cache-only-through-app-cache',
+      comment:
+        '§7 y spec 19 research #9: la caché se usa solo por AppCache (src/shared/cache/), que nunca lanza y cuenta cada lectura por área (FR-012).',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/shared/cache/' },
+      to: { path: 'node_modules/(@nestjs/cache-manager|cache-manager|keyv|@keyv)/', ...RUNTIME_ONLY },
+    },
+    {
+      name: 'prom-client-only-in-shared-metrics',
+      comment:
+        'Spec 19 research #9: las métricas Prometheus se definen y registran solo en src/shared/metrics/ (un registro propio por app).',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/shared/metrics/' },
+      to: { path: 'node_modules/prom-client/', ...RUNTIME_ONLY },
+    },
+    {
       name: 'shared-no-modules',
       comment: '§7: el código compartido no depende de ningún módulo de dominio.',
       severity: 'error',

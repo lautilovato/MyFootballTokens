@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { getAuditContext } from './audit-context';
+import { SKIP_HTTP_METRICS_KEY } from '../metrics/skip-http-metrics.decorator';
 import { SKIP_AUDIT_KEY } from './skip-audit.decorator';
 
 /**
@@ -24,9 +25,10 @@ export class AuditContextGuard implements CanActivate {
       if (!audit) return true;
 
       const request = http.getRequest<Request>();
-      audit.skip = Boolean(
-        this.reflector.getAllAndOverride<string | undefined>(SKIP_AUDIT_KEY, [context.getHandler(), context.getClass()]),
-      );
+      const targets = [context.getHandler(), context.getClass()];
+      audit.skip = Boolean(this.reflector.getAllAndOverride<string | undefined>(SKIP_AUDIT_KEY, targets));
+      // Las métricas HTTP (spec 19) leen este mismo contexto; su exclusión es una decisión aparte.
+      audit.skipMetrics = Boolean(this.reflector.getAllAndOverride<string | undefined>(SKIP_HTTP_METRICS_KEY, targets));
       audit.route = typeof request.route?.path === 'string' ? request.route.path : null;
       audit.handler = `${context.getClass().name}.${context.getHandler().name}`;
       audit.pathParams = { ...request.params };

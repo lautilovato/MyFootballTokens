@@ -1,9 +1,7 @@
-import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
-import KeyvRedis from '@keyv/redis';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './infrastructure/database/database.module';
@@ -11,12 +9,15 @@ import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_TTL_SECONDS,
 } from './shared/auth/auth.constants';
+import { AppCacheModule } from './shared/cache/app-cache.module';
 import { LoggingModule } from './shared/logging/logging.module';
+import { MetricsModule } from './shared/metrics/metrics.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CreditsModule } from './modules/credits/credits.module';
 import { HistoryModule } from './modules/history/history.module';
 import { MarketModule } from './modules/market/market.module';
+import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { PacksModule } from './modules/packs/packs.module';
 import { TokensModule } from './modules/tokens/tokens.module';
 import { IngestionModule } from './modules/ingestion/ingestion.module';
@@ -45,6 +46,9 @@ const observeImports =
   imports: [
     ...observeImports,
     LoggingModule,
+    // 19-monitoreo-actuator-prometheus: métricas Prometheus y la caché Redis medida (research #2, #5).
+    MetricsModule,
+    AppCacheModule,
     DatabaseModule,
     // Job scheduler de la constitución §4: el recálculo semanal de cotizaciones (07-cotizacion).
     ScheduleModule.forRoot(),
@@ -57,15 +61,6 @@ const observeImports =
         limit: Number(process.env.AUTH_RATE_LIMIT_MAX ?? DEFAULT_RATE_LIMIT_MAX),
       },
     ]),
-    CacheModule.registerAsync({
-      isGlobal: true,
-      useFactory: () => ({
-        stores: [
-          new KeyvRedis(`redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`),
-        ],
-        ttl: Number(process.env.PLAYERS_CACHE_TTL_SECONDS ?? 60) * 1000,
-      }),
-    }),
     AuthModule,
     PlayerModule,
     LeagueModule,
@@ -87,6 +82,8 @@ const observeImports =
     AdminModule,
     // 13-ranking: los jugadores más caros según la estrategia activa.
     RankingModule,
+    // 19-monitoreo-actuator-prometheus: sondas de salud y /metrics.
+    MonitoringModule,
   ],
   controllers: [AppController],
   providers: [AppService],

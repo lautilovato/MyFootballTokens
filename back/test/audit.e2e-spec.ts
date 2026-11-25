@@ -86,6 +86,11 @@ describe('Auditoría de web-services (e2e)', () => {
     return capture.waitForAudit((e) => e.correlationId === id);
   };
 
+  /** Un pedido auditado de barrera: cuando aparece su entrada, los `finish` anteriores ya corrieron. */
+  const barrierAudit = async (): Promise<void> => {
+    await auditOf(await http().get('/audit-probe/ping').expect(200));
+  };
+
   describe('US1 — cada invocación queda auditada', () => {
     it('pedido anónimo a un endpoint público', async () => {
       const res = await http().get('/').expect(200);
@@ -321,8 +326,16 @@ describe('Auditoría de web-services (e2e)', () => {
 
     it('todos los endpoints publicados dejan su entrada (SC-001)', async () => {
       const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+      // Excluidos a propósito con @SkipAudit (spec 19 FR-016): sondas y recolector de Prometheus.
+      const skipped = new Set(['/health', '/health/live', '/health/ready', '/metrics']);
+      for (const path of skipped) {
+        const res = await http().get(path);
+        const id = res.headers['x-correlation-id'] as string;
+        await barrierAudit();
+        expect(capture.auditEntries().filter((e) => e.correlationId === id)).toEqual([]);
+      }
       const operations = Object.entries(document.paths)
-        .filter(([path]) => !path.startsWith('/audit-probe'))
+        .filter(([path]) => !path.startsWith('/audit-probe') && !skipped.has(path))
         .flatMap(([path, item]) =>
           (['get', 'post', 'put', 'patch', 'delete'] as const)
             .filter((method) => item[method] !== undefined)

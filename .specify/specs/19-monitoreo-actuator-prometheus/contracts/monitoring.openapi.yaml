@@ -1,0 +1,148 @@
+openapi: 3.0.3
+info:
+  title: Monitoreo (spec 19)
+  version: 1.0.0
+  description: >
+    Sondas de salud (equivalente a Actuator health) y métricas en formato Prometheus.
+    Las rutas están en la raíz. Las sondas son públicas; /metrics exige la clave administrativa.
+    Ninguno de estos endpoints se audita (spec 18) ni se mide en las métricas HTTP.
+tags:
+  - name: Health
+  - name: Metrics
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Sonda de vida
+      description: Responde si el proceso atiende. No consulta la base de datos ni la caché.
+      responses:
+        '200':
+          description: El proceso está en pie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LivenessReport' }
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Sonda de disponibilidad
+      description: >
+        Verifica PostgreSQL (crítica) y Redis (no crítica) en cada consulta, con un tope por
+        verificación. Caché caída con la base en pie → 200 degraded. Base caída → 503 down.
+      responses:
+        '200':
+          description: Disponible (up) o disponible sin caché (degraded).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+              examples:
+                up:
+                  value:
+                    status: up
+                    timestamp: '2026-11-25T18:00:00.000Z'
+                    checks:
+                      - { name: database, critical: true, status: up, durationMs: 2.1 }
+                      - { name: cache, critical: false, status: up, durationMs: 0.8 }
+                degraded:
+                  value:
+                    status: degraded
+                    timestamp: '2026-11-25T18:00:00.000Z'
+                    checks:
+                      - { name: database, critical: true, status: up, durationMs: 2.4 }
+                      - { name: cache, critical: false, status: down, durationMs: 0.5, reason: unreachable }
+        '503':
+          description: No disponible (la base de datos no responde).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+              examples:
+                down:
+                  value:
+                    status: down
+                    timestamp: '2026-11-25T18:00:00.000Z'
+                    checks:
+                      - { name: database, critical: true, status: down, durationMs: 1000.3, reason: timeout }
+                      - { name: cache, critical: false, status: up, durationMs: 0.7 }
+  /health:
+    get:
+      tags: [Health]
+      summary: Estado agregado
+      description: Idéntico a GET /health/ready (mismo cuerpo y mismo código).
+      responses:
+        '200':
+          description: Igual que /health/ready.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+        '503':
+          description: Igual que /health/ready.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+  /metrics:
+    get:
+      tags: [Metrics]
+      summary: Métricas en formato de exposición de Prometheus
+      description: >
+        Catálogo de métricas en metrics-catalog.md. No confundir con GET /admin/metrics
+        (panel de negocio de la spec 11).
+      security:
+        - adminApiKey: []
+      responses:
+        '200':
+          description: Métricas en formato de texto de Prometheus.
+          content:
+            text/plain; version=0.0.4; charset=utf-8:
+              schema: { type: string }
+        '401':
+          description: Falta la clave administrativa o es incorrecta. No incluye métricas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example:
+                code: UNAUTHENTICATED
+                message: (mensaje de ApiErrorFilter para 401)
+                correlationId: 3f2a…
+components:
+  securitySchemes:
+    adminApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+  schemas:
+    LivenessReport:
+      type: object
+      required: [status, timestamp]
+      properties:
+        status: { type: string, enum: [up] }
+        timestamp: { type: string, format: date-time }
+    HealthReport:
+      type: object
+      required: [status, timestamp, checks]
+      properties:
+        status: { type: string, enum: [up, degraded, down] }
+        timestamp: { type: string, format: date-time }
+        checks:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/DependencyCheck' }
+    DependencyCheck:
+      type: object
+      required: [name, critical, status, durationMs]
+      additionalProperties: false
+      properties:
+        name: { type: string, enum: [database, cache] }
+        critical: { type: boolean }
+        status: { type: string, enum: [up, down] }
+        durationMs: { type: number, minimum: 0 }
+        reason:
+          type: string
+          enum: [timeout, unreachable, error]
+          description: Solo cuando status es down. Nunca mensajes internos, hosts ni puertos.
+    ApiError:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        correlationId: { type: string }

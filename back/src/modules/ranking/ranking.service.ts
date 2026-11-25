@@ -1,6 +1,6 @@
-import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { QuoteRun } from '../../infrastructure/database/entities/quote-run.entity';
+import { AppCache } from '../../shared/cache/app-cache.service';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { PlayerService } from '../player/player.service';
 import { ValuationStrategyService } from '../valuation-strategy/valuation-strategy.service';
@@ -22,7 +22,7 @@ export class RankingService {
     private readonly valuationStrategyService: ValuationStrategyService,
     private readonly playerService: PlayerService,
     private readonly logger: PinoLoggerService,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly cache: AppCache,
   ) {}
 
   /**
@@ -39,7 +39,7 @@ export class RankingService {
     if (!run) return { strategy: strategyRef, calculatedAt: null, data: [] };
 
     const cacheKey = `ranking:players:${run.id}`;
-    const cached = await this.cacheGet(cacheKey);
+    const cached = await this.cache.get<PlayerRankingDto>('ranking', cacheKey);
     if (cached) return cached;
 
     const result: PlayerRankingDto = {
@@ -47,7 +47,7 @@ export class RankingService {
       calculatedAt: run.finishedAt!.toISOString(),
       data: await this.loadEntries(run),
     };
-    await this.cacheSet(cacheKey, result);
+    await this.cache.set(cacheKey, result, RANKING_TTL_MS);
 
     this.logger.event(LOG_CONTEXT, 'player ranking queried', {
       strategy: strategy.key,
@@ -72,25 +72,4 @@ export class RankingService {
       player: { ...cards.get(playerId)!, marketValue: price },
     }));
   }
-
-  private async cacheGet(key: string): Promise<PlayerRankingDto | undefined> {
-    try {
-      return (await this.cache.get<PlayerRankingDto>(key)) ?? undefined;
-    } catch (error) {
-      this.logger.warn(`ranking cache read failed: ${describe(error)}`, LOG_CONTEXT);
-      return undefined;
-    }
-  }
-
-  private async cacheSet(key: string, value: PlayerRankingDto): Promise<void> {
-    try {
-      await this.cache.set(key, value, RANKING_TTL_MS);
-    } catch (error) {
-      this.logger.warn(`ranking cache write failed: ${describe(error)}`, LOG_CONTEXT);
-    }
-  }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

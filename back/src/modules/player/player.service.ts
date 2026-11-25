@@ -1,5 +1,5 @@
-import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { AppCache } from '../../shared/cache/app-cache.service';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { GetPlayersFilterDto } from './dto/get-players-filter.dto';
 import { PlayerCardDto, PlayerDetailDto, PlayersPageDto } from './dto/player-response.dto';
@@ -18,7 +18,7 @@ export class PlayerService {
   constructor(
     private readonly playerRepository: PlayerRepository,
     private readonly logger: PinoLoggerService,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly cache: AppCache,
   ) {}
 
   async findAll(filter: GetPlayersFilterDto): Promise<PlayersPageDto> {
@@ -26,7 +26,7 @@ export class PlayerService {
     const version = await this.getListVersion();
     const cacheKey = playersListCacheKey(filter, page, limit, version);
 
-    const cached = await this.cache.get<PlayersPageDto>(cacheKey);
+    const cached = await this.cache.get<PlayersPageDto>('players', cacheKey);
     if (cached) {
       this.logger.event('PlayerService', 'players queried', {
         ...filterLogFields(filter),
@@ -95,11 +95,11 @@ export class PlayerService {
   }
 
   private async getListVersion(): Promise<number> {
-    return (await this.cache.get<number>(PLAYERS_LIST_VERSION_KEY)) ?? 0;
+    return (await this.cache.get<number>('players', PLAYERS_LIST_VERSION_KEY)) ?? 0;
   }
 
   private async getCurrentSeason(): Promise<string | null> {
-    const cached = await this.cache.get<string | null>(CURRENT_SEASON_KEY);
+    const cached = await this.cache.get<string | null>('players', CURRENT_SEASON_KEY);
     if (cached !== undefined && cached !== null) return cached;
 
     const season = await this.playerRepository.findCurrentSeason();
