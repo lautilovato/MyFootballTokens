@@ -43,6 +43,9 @@ describe('Ranking (e2e)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
     await app.init();
+    // Escuchando de antemano: si no, supertest abre y cierra un servidor por pedido y, con 100 pedidos
+    // simultáneos, el cierre del primero corta las conexiones de los demás (ECONNRESET).
+    await app.listen(0);
     em = app.get(EntityManager);
   });
 
