@@ -57,9 +57,8 @@ describe('AuditMiddleware', () => {
     expect(written[0]).toMatchObject({
       level: 'info',
       msg: 'audit',
-      bindings: { context: 'Audit', correlationId: 'corr-9' },
+      bindings: { context: 'Audit' },
       obj: {
-        event: 'audit',
         correlationId: 'corr-9',
         operation: { method: 'POST', path: '/market/listings' },
         params: { query: { x: '1' }, body: { tokenId: 't-1', password: '[REDACTED]' } },

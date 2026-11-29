@@ -33,7 +33,6 @@ describe('buildAuditEntry', () => {
     const { level, entry } = buildAuditEntry(input());
     expect(level).toBe('info');
     expect(entry).toEqual({
-      event: 'audit',
       timestamp: '2026-11-23T16:04:12.377Z',
       correlationId: 'corr-1',
       actor: { type: 'anonymous' },

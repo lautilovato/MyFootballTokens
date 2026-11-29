@@ -23,7 +23,6 @@ export interface AuditOperation {
 export type AuditOutcome = 'success' | 'error' | 'aborted';
 
 export interface AuditEntry {
-  event: 'audit';
   timestamp: string;
   correlationId: string;
   actor: AuditActor;
@@ -56,7 +55,6 @@ export function buildAuditEntry(input: AuditEntryInput): { level: 'info' | 'erro
   const outcome: AuditOutcome = status === null ? 'aborted' : status >= 400 ? 'error' : 'success';
 
   const entry: AuditEntry = {
-    event: 'audit',
     timestamp: context.startedAt,
     correlationId: context.correlationId,
     actor: actorOf(input.user, context.adminKey),

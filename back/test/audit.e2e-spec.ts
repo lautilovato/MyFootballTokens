@@ -98,7 +98,6 @@ describe('Auditoría de web-services (e2e)', () => {
 
       expect(entry).toMatchObject({
         msg: 'audit',
-        event: 'audit',
         context: 'Audit',
         level: 30,
         actor: { type: 'anonymous' },

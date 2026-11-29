@@ -18,6 +18,8 @@ export class PinoLoggerService implements LoggerService {
     const options = {
       level: process.env.LOG_LEVEL ?? 'info',
       timestamp: pino.stdTimeFunctions.isoTime,
+      // Sin pid ni hostname: la auditoría pide solo timestamp, usuario, operación, parámetros y duración.
+      base: null,
       // Red de seguridad para cualquier log que serialice encabezados (18 FR-011, research #2).
       redact: {
         paths: [

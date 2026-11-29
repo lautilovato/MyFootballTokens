@@ -6,7 +6,6 @@ export type LogLine = Record<string, unknown> & { msg?: string; correlationId?: 
 /** Entrada de auditoría tal como sale en el log (18 contracts/audit-entry.schema.json). */
 export type AuditLine = LogLine & {
   msg: 'audit';
-  event: 'audit';
   timestamp: string;
   correlationId: string;
   actor: { type: 'user' | 'admin-key' | 'anonymous'; userId?: string; username?: string; adminKey?: true };

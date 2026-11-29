@@ -57,7 +57,7 @@ export class AuditMiddleware implements NestMiddleware {
         durationMs: Number(process.hrtime.bigint() - context.startHr) / 1e6,
         params,
       });
-      this.logger.pino.child({ context: 'Audit', correlationId: context.correlationId })[level](entry, 'audit');
+      this.logger.pino.child({ context: 'Audit' })[level](entry, 'audit');
     } catch (error) {
       // Auditar nunca hace fallar un pedido (FR-014); la respuesta ya salió.
       try {
