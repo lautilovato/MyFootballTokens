@@ -6,10 +6,16 @@ import ProfilePage from '../ProfilePage';
 import { getOperations, HISTORY_PAGE_SIZE, type OperationEntry, type OperationsPage } from '../../services/history.service';
 import type { ApiPlayerCard } from '../../services/players.service';
 import { fetchAllQuotes, fetchQuoteAt, type ApiQuote } from '../../services/quotes.service';
+import { getProfileStats } from '../../services/profile.service';
+import { sampleStats } from '../../services/__tests__/profile-stats.fixture';
 
 vi.mock('../../services/history.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/history.service')>()),
   getOperations: vi.fn(),
+}));
+vi.mock('../../services/profile.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/profile.service')>()),
+  getProfileStats: vi.fn(),
 }));
 vi.mock('../../services/quotes.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/quotes.service')>()),
@@ -24,6 +30,7 @@ vi.mock('../../app/useCredits', () => ({ useCredits: () => ({ balance: 1800, ref
 const fetchOperations = vi.mocked(getOperations);
 const allQuotes = vi.mocked(fetchAllQuotes);
 const quoteAt = vi.mocked(fetchQuoteAt);
+const fetchStats = vi.mocked(getProfileStats);
 
 const player: ApiPlayerCard = {
   id: 'p1',
@@ -72,6 +79,8 @@ beforeEach(() => {
   fetchOperations.mockReset();
   allQuotes.mockReset();
   quoteAt.mockReset();
+  fetchStats.mockReset();
+  fetchStats.mockResolvedValue(sampleStats());
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -231,5 +240,52 @@ describe('ProfilePage — ver evolución', () => {
     expect(modal().hasAttribute('open')).toBe(false);
     expect(container.querySelectorAll('ul > li')).toHaveLength(1);
     expect(fetchOperations).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** 21-metricas-avanzadas: la sección de estadísticas convive con el historial (FR-017, FR-020). */
+describe('ProfilePage — estadísticas', () => {
+  const statsSection = () => container.querySelector('section[aria-labelledby="profile-stats-title"]')!;
+
+  it('pide las estadísticas al entrar y las muestra arriba del historial (SC-004)', async () => {
+    fetchOperations.mockResolvedValue(page([entry('s1', 'sobre')]));
+    await render();
+
+    expect(fetchStats).toHaveBeenCalledTimes(1);
+    expect(statsSection().textContent).toContain('2.300 créditos');
+    const history = [...container.querySelectorAll('h2')].find((h) => h.textContent === 'Historial de operaciones')!;
+    expect(statsSection().compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('mientras cargan, la sección muestra su esqueleto y el historial se dibuja igual', async () => {
+    fetchStats.mockReturnValue(new Promise(() => {}));
+    fetchOperations.mockResolvedValue(page([entry('s1', 'sobre')]));
+    await render();
+
+    expect(statsSection().querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(container.querySelectorAll('ul > li')).toHaveLength(1);
+  });
+
+  it('si fallan, muestra el error con «Reintentar» y el historial sigue (FR-020)', async () => {
+    fetchStats.mockRejectedValueOnce(new Error('network'));
+    fetchOperations.mockResolvedValue(page([entry('s1', 'sobre'), entry('venta:1', 'venta')]));
+    await render();
+
+    expect(statsSection().querySelector('[role="alert"]')?.textContent).toContain('No pudimos cargar tus estadísticas.');
+    expect(container.querySelectorAll('ul > li')).toHaveLength(2);
+
+    const retry = [...statsSection().querySelectorAll('button')].find((b) => b.textContent === 'Reintentar')!;
+    await act(async () => retry.click());
+    expect(fetchStats).toHaveBeenCalledTimes(2);
+    expect(fetchOperations).toHaveBeenCalledTimes(1);
+    expect(statsSection().textContent).toContain('2.300 créditos');
+  });
+
+  it('si falla el historial, las estadísticas se muestran igual', async () => {
+    fetchOperations.mockRejectedValue(new Error('network'));
+    await render();
+
+    expect(statsSection().textContent).toContain('2.300 créditos');
+    expect(statsSection().querySelector('[role="alert"]')).toBeNull();
   });
 });

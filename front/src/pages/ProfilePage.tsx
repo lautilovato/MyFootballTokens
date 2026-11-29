@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppHeader } from '../components/AppHeader';
 import { OperationHistory } from '../components/OperationHistory';
 import { PriceHistoryModal } from '../components/PriceHistoryModal';
+import { ProfileStats, type ProfileStatsView } from '../components/ProfileStats';
 import { useCredits } from '../app/useCredits';
 import {
   getOperations,
@@ -11,12 +12,16 @@ import {
   type OperationsPage,
 } from '../services/history.service';
 import { extractApiErrorCode } from '../services/packs.service';
+import { toProfileStatsView } from '../services/profile-stats.mapper';
+import { getProfileStats, profileStatsErrorMessage } from '../services/profile.service';
 import { useAuth } from '../services/useAuth';
 import { usePriceHistory } from './usePriceHistory';
 
 /**
- * «Mi perfil» (10-historial-operaciones FR-001, FR-002): el nombre del usuario, su saldo y el
- * historial de cartas adquiridas y vendidas. No muestra el correo ni ningún otro dato. Desde cada
+ * «Mi perfil» (10-historial-operaciones FR-001, FR-002): el nombre del usuario, su saldo, sus
+ * estadísticas (21-metricas-avanzadas FR-017) y el historial de cartas adquiridas y vendidas. Las
+ * estadísticas y el historial se piden en paralelo y cada uno tiene su estado: el error de uno no
+ * afecta al otro (21 FR-020). No muestra el correo ni ningún otro dato. Desde cada
  * entrada se abre el gráfico de cotizaciones del jugador, con la vigente en el instante de la
  * operación resaltada (US4-4, FR-018).
  */
@@ -31,6 +36,28 @@ export default function ProfilePage() {
   const priceHistory = usePriceHistory();
   // Una respuesta vieja no debe pisar a la de un filtro o una página más nuevos.
   const requestId = useRef(0);
+  const [stats, setStats] = useState<ProfileStatsView | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const statsRequestId = useRef(0);
+
+  const loadStats = useCallback(async () => {
+    const current = ++statsRequestId.current;
+    setStatsLoading(true);
+    setStatsError(null);
+    try {
+      const result = toProfileStatsView(await getProfileStats());
+      if (current === statsRequestId.current) setStats(result);
+    } catch (err) {
+      if (current === statsRequestId.current) setStatsError(profileStatsErrorMessage(extractApiErrorCode(err)));
+    } finally {
+      if (current === statsRequestId.current) setStatsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
 
   const load = useCallback(async (targetFilter: HistoryFilter, targetPage: number) => {
     const current = ++requestId.current;
@@ -75,6 +102,8 @@ export default function ProfilePage() {
             </div>
           </dl>
         </header>
+
+        <ProfileStats stats={stats} loading={statsLoading} error={statsError} onRetry={() => void loadStats()} />
 
         <OperationHistory
           entries={data?.data ?? []}

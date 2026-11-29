@@ -24,6 +24,7 @@ import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { LeagueModule } from './modules/league/league.module';
 import { PlayerImagesModule } from './modules/player-images/player-images.module';
 import { PlayerModule } from './modules/player/player.module';
+import { ProfileModule } from './modules/profile/profile.module';
 import { PlayerStatsModule } from './modules/player-stats/player-stats.module';
 import { QuotesModule } from './modules/quotes/quotes.module';
 import { RankingModule } from './modules/ranking/ranking.module';
@@ -78,6 +79,8 @@ const observeImports =
     MarketModule,
     // 10-historial-operaciones: cartas adquiridas y vendidas del usuario.
     HistoryModule,
+    // 21-metricas-avanzadas: estadísticas del perfil.
+    ProfileModule,
     // 11-admin-panel: métricas de la plataforma para administradores.
     AdminModule,
     // 13-ranking: los jugadores más caros según la estrategia activa.

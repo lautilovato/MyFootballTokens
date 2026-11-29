@@ -33,6 +33,15 @@ export function rarityFromOvr(ovr: number | null): Rarity {
   return 'common';
 }
 
+/**
+ * Precio vigente del token de un jugador = su cotización vigente (09-mercado FR-001, research #2):
+ * el espejo `player.base_value` redondeado, como el momento cero de los sobres. 0 = sin cotización.
+ * Lo comparten el mercado y las estadísticas del perfil (21-metricas-avanzadas research #4).
+ */
+export function currentPriceSql(alias = 'p'): string {
+  return `round(${alias}."base_value")::int`;
+}
+
 export function raritySqlCase(column: string, whenNull: 'common' | null): { sql: string; params: number[] } {
   const nullBranch = whenNull === null ? 'null' : `'${whenNull}'`;
   return {
