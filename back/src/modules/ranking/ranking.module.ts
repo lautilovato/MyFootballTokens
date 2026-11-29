@@ -11,5 +11,7 @@ import { RankingService } from './ranking.service';
   imports: [AuthSharedModule, ValuationStrategyModule, PlayerModule],
   controllers: [RankingController],
   providers: [RankingService, RankingRepository],
+  // 20-ranking-alta-frecuencia: QuotesService avisa cada corrida completada (research #5).
+  exports: [RankingService],
 })
 export class RankingModule {}

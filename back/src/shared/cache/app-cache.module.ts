@@ -2,10 +2,13 @@ import { Global, Inject, Module, type OnModuleDestroy } from '@nestjs/common';
 import KeyvRedis from '@keyv/redis';
 import { createCache } from 'cache-manager';
 import { Keyv } from 'keyv';
-import { APP_CACHE_KEYV, APP_CACHE_MANAGER, AppCache } from './app-cache.service';
+import { APP_CACHE_KEYV, APP_CACHE_MANAGER, AppCache, REDIS_OPERATION_TIMEOUT_MS } from './app-cache.service';
 
-/** Tope para conectar con Redis: con Redis caído una lectura falla enseguida (§3 Resiliencia). */
-const REDIS_CONNECT_TIMEOUT_MS = 1000;
+/**
+ * Tope para conectar con Redis: con Redis caído una lectura falla enseguida (§3 Resiliencia). Es el
+ * mismo que el de cada operación (20-ranking-alta-frecuencia FR-018).
+ */
+const REDIS_CONNECT_TIMEOUT_MS = REDIS_OPERATION_TIMEOUT_MS;
 
 function cacheTtlMs(): number {
   return Number(process.env.PLAYERS_CACHE_TTL_SECONDS ?? 60) * 1000;

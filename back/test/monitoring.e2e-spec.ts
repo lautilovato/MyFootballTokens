@@ -7,6 +7,7 @@ import type { Keyv } from 'keyv';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { MonitoringRepository } from '../src/modules/monitoring/monitoring.repository';
+import { RankingService } from '../src/modules/ranking/ranking.service';
 import { ValuationStrategyService } from '../src/modules/valuation-strategy/valuation-strategy.service';
 import { APP_CACHE_KEYV, AppCache } from '../src/shared/cache/app-cache.service';
 import { ApiErrorFilter } from '../src/shared/http/api-error.filter';
@@ -296,11 +297,15 @@ describe('Monitoreo (e2e)', () => {
       await resetCaches(app);
       await app.get(ValuationStrategyService).activate('performance');
       await seedQuote(em, ids.get('Metrica Uno')!, { price: 500, strategyKey: 'performance', calculatedAt: new Date() });
+      // La corrida se siembra sin pasar por QuotesService: se borra el ranking vigente que dejó la
+      // activación, como haría el aviso de una corrida real (20-ranking-alta-frecuencia).
+      await app.get(RankingService).invalidateCurrent();
     }
 
     const rankingReads = (series: Series[], result: string) =>
       sum(series, 'player_market_cache_reads_total', { area: 'ranking', result });
 
+    // Desde la spec 20 un pedido del ranking hace dos lecturas: el ranking vigente y las entradas.
     it('ranking: un fallo y luego un acierto en el área ranking', async () => {
       await seedRanking();
       const { token } = await registerUser(app, 'cache-metricas@e2e.test');
@@ -308,8 +313,8 @@ describe('Monitoreo (e2e)', () => {
       await http().get('/ranking/players').set('Authorization', `Bearer ${token}`).expect(200);
       await http().get('/ranking/players').set('Authorization', `Bearer ${token}`).expect(200);
       const after = await scrape();
-      expect(rankingReads(after, 'miss') - rankingReads(before, 'miss')).toBe(1);
-      expect(rankingReads(after, 'hit') - rankingReads(before, 'hit')).toBe(1);
+      expect(rankingReads(after, 'miss') - rankingReads(before, 'miss')).toBe(2);
+      expect(rankingReads(after, 'hit') - rankingReads(before, 'hit')).toBe(2);
     });
 
     it('Redis sin responder: cuenta un error y el pedido responde 200 desde la base', async () => {
@@ -321,7 +326,7 @@ describe('Monitoreo (e2e)', () => {
       const { body } = await http().get('/ranking/players').set('Authorization', `Bearer ${token}`).expect(200);
       expect(body.data).toHaveLength(1);
       const after = await scrape();
-      expect(rankingReads(after, 'error') - rankingReads(before, 'error')).toBe(1);
+      expect(rankingReads(after, 'error') - rankingReads(before, 'error')).toBe(2);
     });
 
     it('el estado de las dependencias como métrica', async () => {

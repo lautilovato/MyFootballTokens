@@ -189,12 +189,15 @@ $ curl -H "x-api-key: $ADMIN_API_KEY" http://localhost:3000/metrics
 - `error_code` es el código del dominio (`INSUFFICIENT_CREDITS`, `RATE_LIMITED`, …) en los
   controllers con `ApiErrorFilter`; en el resto vale `none` y el error se ve por `status_code`.
 - En `players`, `packs` y `quotes` una consulta hace dos lecturas (clave de versión + dato), así
-  que su tasa de aciertos incluye las lecturas de versión. `ranking` y `admin` hacen una sola.
+  que su tasa de aciertos incluye las lecturas de versión. `ranking` también hace dos desde la
+  spec 20 (ranking vigente + entradas de la corrida); `admin` hace una sola.
 - Las sondas, `/metrics` y la documentación de Swagger no se miden. Los contadores vuelven a cero
   al reiniciar el proceso.
 
 Toda lectura de caché pasa por `AppCache` (`src/shared/cache/`), que nunca lanza: con Redis caído
-la lectura cuenta como `error` y el service sigue desde la base. El test de arquitectura impide
+la lectura cuenta como `error` y el service sigue desde la base. Cada operación se abandona al
+segundo (spec 20, FR-018): un Redis conectado pero colgado tampoco deja un pedido esperando sin
+límite, y la lectura abandonada cuenta como `error`. El test de arquitectura impide
 usar `cache-manager`, `keyv` o `prom-client` fuera de `src/shared/cache/` y `src/shared/metrics/`.
 
 Consultas de ejemplo (PromQL):
@@ -225,6 +228,30 @@ Con el backend corriendo (`npm run start:dev`), en `http://localhost:9090/target
 variable `ADMIN_API_KEY` del entorno o de `back/.env`; no queda escrita en ningún archivo
 versionado. Si el objetivo figura **DOWN** con 401, la variable no llegó: exportarla en la
 terminal antes de `docker compose` y volver a levantar el servicio. Sin Grafana ni alertas.
+
+## Medición del ranking
+
+`GET /ranking/players` está preparado para consultas de alta frecuencia (spec
+`20-ranking-alta-frecuencia`): con Redis un acierto no consulta la base, los pedidos simultáneos
+que no encuentran el dato en caché comparten un solo cálculo, y el top de cada corrida queda
+guardado en `quote_run_top` al cerrarla, así que sin Redis tampoco se ordena la corrida en cada
+pedido.
+
+El script `scripts/load/ranking-load.ts` mide el endpoint con 50 clientes concurrentes durante
+60 s (10 s de calentamiento) y deja un JSON por escenario en
+`.specify/specs/20-ranking-alta-frecuencia/measurements/`:
+
+```bash
+# backend en modo producción: con NODE_ENV=dev MikroORM loguea cada consulta y distorsiona la medición
+$ npm run build && NODE_ENV=production PORT=3100 npm run start:prod
+$ npm run load:ranking -- --scenario despues-con-redis --url http://localhost:3100
+```
+
+Lee de `back/.env` (o del entorno) `LOAD_USER_EMAIL` y `LOAD_USER_PASSWORD` (un usuario de prueba
+registrado), `LOAD_BASE_URL` (opcional) y `ADMIN_API_KEY` (para leer `/metrics`). Las consultas a
+la base por pedido salen de `pg_stat_database` con `docker compose exec postgres psql`, así que
+PostgreSQL tiene que correr con este compose. El procedimiento completo está en el `quickstart.md`
+de la spec y los resultados comparados en su `measurements.md`.
 
 ## Deployment
 

@@ -1,0 +1,67 @@
+{
+  "scenario": "antes-con-redis",
+  "takenAt": "2026-11-29T02:23:35.252Z",
+  "commit": "310b1c5",
+  "dirty": true,
+  "cacheStatus": "up",
+  "machine": {
+    "cpu": "AMD Ryzen 5 3550H with Radeon Vega Mobile Gfx",
+    "cores": 8,
+    "memoryGb": 13.9,
+    "os": "win32 10.0.26300",
+    "node": "v24.14.0"
+  },
+  "load": {
+    "url": "http://localhost:3100/ranking/players",
+    "clients": 50,
+    "warmupS": 10,
+    "durationS": 60
+  },
+  "data": {
+    "players": 2638,
+    "quotesInCurrentRun": 1848,
+    "ownedTokens": 26
+  },
+  "latencyMs": {
+    "p50": 234.6,
+    "p95": 289.3,
+    "p99": 339.8,
+    "max": 901.6
+  },
+  "throughput": {
+    "requests": 12398,
+    "perSecond": 206.6
+  },
+  "errors": {
+    "count": 0,
+    "rate": 0
+  },
+  "cache": {
+    "hit": 12398,
+    "miss": 50,
+    "error": 0,
+    "hitRate": 0.996
+  },
+  "db": {
+    "transactions": 37758,
+    "perRequest": 3.05
+  },
+  "histogram": {
+    "le": {
+      "1": 12448,
+      "5": 12448,
+      "10": 12448,
+      "0.001": 0,
+      "0.005": 0,
+      "0.01": 0,
+      "0.025": 0,
+      "0.05": 0,
+      "0.1": 4,
+      "0.25": 11053,
+      "0.5": 12398,
+      "2.5": 12448,
+      "+Inf": 12448
+    },
+    "count": 12448
+  }
+}

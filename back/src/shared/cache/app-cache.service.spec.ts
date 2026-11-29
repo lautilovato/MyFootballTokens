@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { createCache } from 'cache-manager';
 import { Keyv } from 'keyv';
 import { MetricsService } from '../metrics/metrics.service';
-import { AppCache } from './app-cache.service';
+import { AppCache, REDIS_OPERATION_TIMEOUT_MS } from './app-cache.service';
 
 /** `AppCache`: nunca lanza y cuenta cada lectura por área (19 research #5, FR-012). */
 describe('AppCache', () => {
@@ -29,15 +29,15 @@ describe('AppCache', () => {
 
   it('lee lo que escribió cache-manager: mismo Keyv, mismo namespace y serialización', async () => {
     const { appCache, cache } = setup();
-    await cache.set('ranking:players:1', { data: [1, 2] });
-    expect(await appCache.get('ranking', 'ranking:players:1')).toEqual({ data: [1, 2] });
+    await cache.set('ranking:entries:1', { data: [1, 2] });
+    expect(await appCache.get('ranking', 'ranking:entries:1')).toEqual({ data: [1, 2] });
   });
 
   it('cuenta un acierto y un fallo en su área', async () => {
     const { appCache, metrics } = setup();
     expect(await appCache.get('ranking', 'no-existe')).toBeUndefined();
-    await appCache.set('ranking:players:1', { ok: true });
-    expect(await appCache.get('ranking', 'ranking:players:1')).toEqual({ ok: true });
+    await appCache.set('ranking:entries:1', { ok: true });
+    expect(await appCache.get('ranking', 'ranking:entries:1')).toEqual({ ok: true });
 
     expect(await reads(metrics)).toEqual({ 'ranking/miss': 1, 'ranking/hit': 1 });
   });
@@ -61,6 +61,57 @@ describe('AppCache', () => {
       throw new Error('registro roto');
     });
     await expect(appCache.get('admin', 'clave')).resolves.toBeUndefined();
+  });
+
+  /** 20-ranking-alta-frecuencia FR-018: un Redis conectado pero colgado no deja el pedido esperando. */
+  describe('tope de 1 s por operación', () => {
+    const never = () => new Promise<never>(() => {});
+
+    function hangingKeyv(): Keyv {
+      const keyv = new Keyv({ throwOnErrors: true });
+      jest.spyOn(keyv, 'get').mockImplementation(never as never);
+      jest.spyOn(keyv, 'set').mockImplementation(never as never);
+      jest.spyOn(keyv, 'delete').mockImplementation(never as never);
+      return keyv;
+    }
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('una lectura colgada devuelve undefined al segundo y cuenta un error', async () => {
+      const { appCache, metrics, logger } = setup(hangingKeyv());
+      let settled = false;
+      const read = appCache.get('ranking', 'clave').finally(() => (settled = true));
+
+      await jest.advanceTimersByTimeAsync(REDIS_OPERATION_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(read).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('timed out'), 'AppCache');
+      expect(await reads(metrics)).toEqual({ 'ranking/error': 1 });
+    });
+
+    it('escribir y borrar colgados terminan al segundo sin lanzar', async () => {
+      const { appCache, logger } = setup(hangingKeyv());
+      const write = appCache.set('clave', 1, 0);
+      const remove = appCache.del('clave');
+
+      await jest.advanceTimersByTimeAsync(REDIS_OPERATION_TIMEOUT_MS);
+
+      await expect(write).resolves.toBeUndefined();
+      await expect(remove).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('una operación que termina a tiempo no deja temporizadores pendientes', async () => {
+      const { appCache } = setup();
+      await appCache.set('clave', 1, 0);
+      await appCache.get('ranking', 'clave');
+      await appCache.del('clave');
+
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 
   it('ping rechaza si el cliente de Redis no responde', async () => {

@@ -15,6 +15,13 @@ export const APP_CACHE_MANAGER = Symbol('APP_CACHE_MANAGER');
 const LOG_CONTEXT = 'AppCache';
 
 /**
+ * Tope de cada operación con Redis, el mismo que para conectarse (20-ranking-alta-frecuencia
+ * FR-018). Con `disableOfflineQueue` un Redis caído ya falla enseguida; este tope cubre al Redis
+ * conectado pero colgado, que de otro modo dejaría el pedido esperando sin límite.
+ */
+export const REDIS_OPERATION_TIMEOUT_MS = 1000;
+
+/**
  * Único acceso del backend a la caché Redis (19-monitoreo-actuator-prometheus, research #5).
  *
  * Redis es solo caché (§3 Resiliencia): ningún método lanza. Una lectura que falla devuelve
@@ -23,6 +30,9 @@ const LOG_CONTEXT = 'AppCache';
  * Las lecturas van directo al `Keyv` (el mismo que usa `cache-manager`, con su namespace y su
  * serialización) porque `cache-manager` traga los errores y los devuelve como un fallo: así se
  * distingue acierto, fallo y error, y se cuentan por área (FR-012).
+ *
+ * Cada operación se abandona a los `REDIS_OPERATION_TIMEOUT_MS` (20-ranking-alta-frecuencia,
+ * research #9): una lectura colgada cuenta como error y devuelve `undefined`.
  */
 @Injectable()
 export class AppCache {
@@ -35,7 +45,7 @@ export class AppCache {
 
   async get<T>(area: CacheArea, key: string): Promise<T | undefined> {
     try {
-      const value = (await this.keyv.get<T>(key)) ?? undefined;
+      const value = (await withTimeout(this.keyv.get<T>(key), 'read')) ?? undefined;
       this.record(area, value === undefined ? 'miss' : 'hit');
       return value;
     } catch (error) {
@@ -48,7 +58,7 @@ export class AppCache {
   /** `ttlMs` omitido: el TTL por defecto del módulo; `0`: sin vencimiento. */
   async set(key: string, value: unknown, ttlMs?: number): Promise<void> {
     try {
-      await this.cache.set(key, value, ttlMs);
+      await withTimeout(this.cache.set(key, value, ttlMs), 'write');
     } catch (error) {
       this.logger.warn(`cache write failed: ${describe(error)}`, LOG_CONTEXT);
     }
@@ -56,7 +66,7 @@ export class AppCache {
 
   async del(key: string): Promise<void> {
     try {
-      await this.cache.del(key);
+      await withTimeout(this.cache.del(key), 'delete');
     } catch (error) {
       this.logger.warn(`cache delete failed: ${describe(error)}`, LOG_CONTEXT);
     }
@@ -75,6 +85,23 @@ export class AppCache {
     } catch {
       // Medir nunca hace fallar una lectura (FR-019).
     }
+  }
+}
+
+/** La operación, o un rechazo si no termina a tiempo. El temporizador nunca queda pendiente. */
+async function withTimeout<T>(operation: Promise<T>, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`cache ${label} timed out after ${REDIS_OPERATION_TIMEOUT_MS}ms`)),
+      REDIS_OPERATION_TIMEOUT_MS,
+    );
+    timer.unref();
+  });
+  try {
+    return await Promise.race([operation, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

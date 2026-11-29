@@ -22,7 +22,8 @@
     "test:arch": "node --experimental-vm-modules node_modules/jest/bin/jest.js test/architecture",
     "arch:graph": "depcruise src --config .dependency-cruiser.cjs --output-type dot > architecture.dot",
     "migration:up": "mikro-orm migration:up",
-    "seed:admin": "tsx src/infrastructure/database/seeds/run-admin-seed.ts"
+    "seed:admin": "tsx src/infrastructure/database/seeds/run-admin-seed.ts",
+    "load:ranking": "tsx scripts/load/ranking-load.ts"
   },
   "dependencies": {
     "@keyv/redis": "^5.1.6",

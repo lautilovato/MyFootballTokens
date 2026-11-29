@@ -15,6 +15,7 @@ import { AppCache } from '../../shared/cache/app-cache.service';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { PacksService } from '../packs/packs.service';
 import { PlayerService } from '../player/player.service';
+import { RankingService } from '../ranking/ranking.service';
 import { ValuationStrategyService } from '../valuation-strategy/valuation-strategy.service';
 import { BulkReputationDto } from './dto/bulk-reputation.dto';
 import { BulkReputationResultDto, ReputationResponseDto } from './dto/bulk-reputation-result.dto';
@@ -62,6 +63,7 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
     private readonly cache: AppCache,
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly packsService: PacksService,
+    private readonly rankingService: RankingService,
   ) {}
 
   /**
@@ -204,6 +206,9 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
     }
 
     await this.afterRunCommitted();
+    // 20-ranking-alta-frecuencia FR-010, FR-012: prepara el top de la corrida y refresca el ranking
+    // vigente sin esperar a que venza. Nunca lanza: la corrida ya está COMPLETED (FR-014).
+    await this.rankingService.onRunCompleted(runId);
     // 08-sobres FR-012: los jugadores recién cotizados entran al stock sin intervención manual.
     await this.packsService.syncStockSafely('quote run');
     return QuoteRunResponseDto.fromEntity(await this.quotesRepository.findRunById(runId));
