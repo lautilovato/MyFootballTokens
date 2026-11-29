@@ -153,7 +153,7 @@ es un parche sobre Express que intercepta todas las respuestas. El filtro ya cal
 
 ## 7. Nivel, nombre de evento y formato
 
-**Decision**: una línea JSON de pino con `msg: "audit"` y `event: "audit"`, `correlationId` en la
+**Decision**: una línea JSON de pino con `msg: "audit"` (sin campo `event`, que lo repetía), `correlationId` en la
 raíz (igual que el resto de los logs, para filtrar con un único criterio: SC-004), nivel `info`
 para status < 500 y abortados, `error` para ≥ 500 (FR-013). Se escribe con
 `PinoLoggerService.pino.child({ context: 'Audit', correlationId })` pasando el correlation id

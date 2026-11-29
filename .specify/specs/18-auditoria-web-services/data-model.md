@@ -8,13 +8,12 @@ El esquema formal está en [contracts/audit-entry.schema.json](./contracts/audit
 
 ## 1. Entrada de auditoría (`AuditEntry`)
 
-Una línea JSON por pedido en el flujo de logs del backend. Los campos `level`, `time`, `pid`,
-`hostname` y `msg` los agrega pino; el resto es de la feature.
+Una línea JSON por pedido en el flujo de logs del backend. Los campos `level`, `time` y `msg`
+los agrega pino; el resto es de la feature.
 
 | Campo | Tipo | Obligatorio | Origen / regla |
 |-------|------|-------------|----------------|
 | `msg` | `"audit"` | sí | Nombre fijo del evento (FR-012). |
-| `event` | `"audit"` | sí | Igual a `msg`; permite filtrar por campo sin depender del mensaje. |
 | `context` | `"Audit"` | sí | Igual que el resto de los logs de `PinoLoggerService`. |
 | `level` | `30` (info) / `50` (error) | sí | `error` si `status ≥ 500`; `info` en otro caso, incluido `aborted` (FR-013). |
 | `timestamp` | string ISO 8601 UTC | sí | Inicio del pedido (FR-004). `time` de pino es el momento de escritura. |
