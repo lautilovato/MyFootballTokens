@@ -1,6 +1,7 @@
 import { PlayerPosition } from '../../infrastructure/database/entities/player.entity';
 import {
   DEFAULT_LIMIT,
+  currentPriceSql,
   DEFAULT_PAGE,
   OVR_MAX,
   PRICE_HISTORY_POINTS,
@@ -217,5 +218,15 @@ describe('listado', () => {
     it('los filtros ausentes se registran como null', () => {
       expect(filterLogFields({})).toMatchObject({ league: null, minOvr: null, hasSearch: false });
     });
+  });
+});
+
+describe('currentPriceSql', () => {
+  it('redondea el espejo base_value del alias por defecto', () => {
+    expect(currentPriceSql()).toBe('round(p."base_value")::int');
+  });
+
+  it('usa el alias indicado', () => {
+    expect(currentPriceSql('pl')).toBe('round(pl."base_value")::int');
   });
 });

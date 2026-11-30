@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { markAuditAdminKey } from '../logging/audit-context';
 import { ADMIN_API_KEY_HEADER, AUTH_ENV } from './auth.constants';
 
 /**
@@ -18,6 +19,8 @@ export class ApiKeyGuard implements CanActivate {
     const value = Array.isArray(provided) ? provided[0] : provided;
 
     if (!value?.trim() || value !== expected) throw new UnauthorizedException();
+    // El autor de la entrada de auditoría es la clave solo si se verificó (18 research #3).
+    markAuditAdminKey(context.switchToHttp().getResponse<Response>());
     return true;
   }
 }

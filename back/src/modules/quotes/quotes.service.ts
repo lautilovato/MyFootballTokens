@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
   OnApplicationBootstrap,
@@ -13,9 +11,11 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { QuoteRunTrigger } from '../../infrastructure/database/entities/quote-run.entity';
 import { CorrelationIdStore } from '../../shared/logging/correlation-id.store';
+import { AppCache } from '../../shared/cache/app-cache.service';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { PacksService } from '../packs/packs.service';
 import { PlayerService } from '../player/player.service';
+import { RankingService } from '../ranking/ranking.service';
 import { ValuationStrategyService } from '../valuation-strategy/valuation-strategy.service';
 import { BulkReputationDto } from './dto/bulk-reputation.dto';
 import { BulkReputationResultDto, ReputationResponseDto } from './dto/bulk-reputation-result.dto';
@@ -60,9 +60,10 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
     private readonly valuationStrategyService: ValuationStrategyService,
     private readonly playerService: PlayerService,
     private readonly logger: PinoLoggerService,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly cache: AppCache,
     private readonly schedulerRegistry: SchedulerRegistry,
     private readonly packsService: PacksService,
+    private readonly rankingService: RankingService,
   ) {}
 
   /**
@@ -205,6 +206,9 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
     }
 
     await this.afterRunCommitted();
+    // 20-ranking-alta-frecuencia FR-010, FR-012: prepara el top de la corrida y refresca el ranking
+    // vigente sin esperar a que venza. Nunca lanza: la corrida ya está COMPLETED (FR-014).
+    await this.rankingService.onRunCompleted(runId);
     // 08-sobres FR-012: los jugadores recién cotizados entran al stock sin intervención manual.
     await this.packsService.syncStockSafely('quote run');
     return QuoteRunResponseDto.fromEntity(await this.quotesRepository.findRunById(runId));
@@ -215,10 +219,10 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
    * versionadas; si Redis no responde, se lee de la base (resiliencia, §3).
    */
   async getCurrent(playerId: string): Promise<CurrentQuoteResponseDto> {
-    const version = (await this.cacheGet<number>(QUOTES_VERSION_KEY)) ?? 0;
+    const version = (await this.cache.get<number>('quotes', QUOTES_VERSION_KEY)) ?? 0;
     const cacheKey = currentQuoteCacheKey(version, playerId);
 
-    const cached = await this.cacheGet<CurrentQuoteResponseDto>(cacheKey);
+    const cached = await this.cache.get<CurrentQuoteResponseDto>('quotes', cacheKey);
     if (cached) return cached;
 
     if (!(await this.quotesRepository.playerExists(playerId))) {
@@ -227,7 +231,7 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
 
     const [latest, previous] = await this.quotesRepository.findLatestTwo(playerId);
     const result = CurrentQuoteResponseDto.from(playerId, latest ?? null, previous ?? null);
-    await this.cacheSet(cacheKey, result);
+    await this.cache.set(cacheKey, result);
 
     this.logger.event(LOG_CONTEXT, 'current quote queried', { playerId, quoted: result.quoted });
     return result;
@@ -332,29 +336,12 @@ export class QuotesService implements OnModuleInit, OnApplicationBootstrap {
    */
   private async afterRunCommitted(): Promise<void> {
     try {
-      const current = (await this.cache.get<number>(QUOTES_VERSION_KEY)) ?? 0;
+      const current = (await this.cache.get<number>('quotes', QUOTES_VERSION_KEY)) ?? 0;
       // TTL 0 = sin expiración: el contador debe sobrevivir al TTL de las entradas que versiona.
       await this.cache.set(QUOTES_VERSION_KEY, current + 1, 0);
       await this.playerService.invalidateListCache();
     } catch (error) {
       this.logger.warn(`cache invalidation after quote run failed: ${describeError(error)}`, LOG_CONTEXT);
-    }
-  }
-
-  private async cacheGet<T>(key: string): Promise<T | undefined> {
-    try {
-      return (await this.cache.get<T>(key)) ?? undefined;
-    } catch (error) {
-      this.logger.warn(`quotes cache read failed: ${describeError(error)}`, LOG_CONTEXT);
-      return undefined;
-    }
-  }
-
-  private async cacheSet(key: string, value: unknown): Promise<void> {
-    try {
-      await this.cache.set(key, value);
-    } catch (error) {
-      this.logger.warn(`quotes cache write failed: ${describeError(error)}`, LOG_CONTEXT);
     }
   }
 }

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "audit-entry.schema.json",
+  "title": "AuditEntry",
+  "description": "Entrada de auditoría de web-services (spec 18). Una línea JSON por pedido en la salida de logs del backend. Los campos level, time y msg los agrega pino. Ver data-model.md.",
+  "type": "object",
+  "required": [
+    "level",
+    "time",
+    "msg",
+    "context",
+    "timestamp",
+    "correlationId",
+    "actor",
+    "operation",
+    "params",
+    "status",
+    "outcome",
+    "durationMs"
+  ],
+  "properties": {
+    "level": { "enum": [30, 50], "description": "30 = info (status < 500 o aborted), 50 = error (status >= 500)." },
+    "time": { "type": "string", "format": "date-time", "description": "Momento de escritura (pino)." },
+    "msg": { "const": "audit" },
+    "context": { "const": "Audit" },
+    "timestamp": { "type": "string", "format": "date-time", "description": "Inicio del pedido, ISO 8601 UTC." },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._-]+$" },
+    "actor": { "$ref": "#/$defs/Actor" },
+    "operation": { "$ref": "#/$defs/Operation" },
+    "params": { "$ref": "#/$defs/AuditParams" },
+    "status": { "type": ["integer", "null"], "minimum": 100, "maximum": 599 },
+    "outcome": { "enum": ["success", "error", "aborted"] },
+    "errorCode": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "durationMs": { "type": "number", "minimum": 0 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "outcome": { "const": "aborted" } } },
+      "then": { "properties": { "status": { "const": null } } },
+      "else": { "properties": { "status": { "type": "integer" } } }
+    }
+  ],
+  "$defs": {
+    "Actor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "userId", "username"],
+          "properties": {
+            "type": { "const": "user" },
+            "userId": { "type": "string", "format": "uuid" },
+            "username": { "type": "string" },
+            "adminKey": { "const": true }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "admin-key" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "anonymous" } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Operation": {
+      "type": "object",
+      "required": ["method", "route", "handler", "path"],
+      "properties": {
+        "method": { "type": "string" },
+        "route": { "type": ["string", "null"], "description": "Plantilla, p. ej. /players/:id. null en 404 de ruteo." },
+        "handler": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$", "description": "Clase.método, p. ej. PlayerController.findOne." },
+        "path": { "type": "string", "description": "Ruta pedida sin query string; más de 256 caracteres se truncan con la marca '…[truncated N chars]'." }
+      },
+      "additionalProperties": false
+    },
+    "AuditParams": {
+      "type": "object",
+      "required": ["path", "query", "body"],
+      "properties": {
+        "path": { "type": "object" },
+        "query": { "type": "object" },
+        "body": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array" },
+            { "$ref": "#/$defs/BodySummary" },
+            { "$ref": "#/$defs/TruncatedBody" },
+            { "type": "object", "not": { "anyOf": [{ "required": ["[truncated]"] }, { "required": ["contentType", "bytes"] }] } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "BodySummary": {
+      "type": "object",
+      "description": "Cuerpo no JSON: solo tipo y tamaño.",
+      "required": ["contentType", "bytes"],
+      "properties": {
+        "contentType": { "type": "string" },
+        "bytes": { "type": ["integer", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "TruncatedBody": {
+      "type": "object",
+      "description": "Parámetros saneados mayores a 8 KiB.",
+      "required": ["[truncated]", "originalBytes"],
+      "properties": {
+        "[truncated]": { "const": true },
+        "originalBytes": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "examples": [
+    {
+      "level": 30,
+      "time": "2026-11-23T16:04:12.391Z",
+      "msg": "audit",
+      "context": "Audit",
+      "timestamp": "2026-11-23T16:04:12.377Z",
+      "correlationId": "4b0e6c1e-2f3a-4c55-9d43-6a1f0c2e9b10",
+      "actor": { "type": "user", "userId": "0d6f3c2a-8b1e-4f7a-9c3d-2e5b7a1f4c90", "username": "lauti" },
+      "operation": { "method": "GET", "route": "/players", "handler": "PlayerController.findAll", "path": "/players" },
+      "params": { "path": {}, "query": { "position": "FW" }, "body": null },
+      "status": 200,
+      "outcome": "success",
+      "durationMs": 14.2
+    },
+    {
+      "level": 30,
+      "time": "2026-11-23T16:05:01.020Z",
+      "msg": "audit",
+      "context": "Audit",
+      "timestamp": "2026-11-23T16:05:00.902Z",
+      "correlationId": "9a3d2b7c-1e4f-4a6b-8c5d-3f2e1a0b9c87",
+      "actor": { "type": "anonymous" },
+      "operation": { "method": "POST", "route": "/auth/login", "handler": "AuthController.login", "path": "/auth/login" },
+      "params": { "path": {}, "query": {}, "body": { "email": "l***@example.com", "password": "[REDACTED]" } },
+      "status": 401,
+      "outcome": "error",
+      "durationMs": 118.6
+    }
+  ]
+}

@@ -18,6 +18,9 @@ lerna-debug.log*
 # Tests
 /coverage
 /coverage-e2e
+
+# Grafo de dependencias (npm run arch:graph)
+/architecture.dot
 /.nyc_output
 
 # IDEs and editors

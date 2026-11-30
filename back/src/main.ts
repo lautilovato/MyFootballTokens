@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module';
 import { PinoLoggerService } from './shared/logging/pino-logger.service';
+import { API_DOCS_PATH } from './shared/logging/skip-audit.decorator';
 import {
   ADMIN_API_KEY_HEADER,
   AUTH_ENV,
@@ -70,7 +71,8 @@ async function bootstrap() {
     )
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api', app, swaggerDocument);
+  // La documentación no se audita: está en AUDIT_EXCLUDED_PATH_PREFIXES (18 FR-002).
+  SwaggerModule.setup(API_DOCS_PATH, app, swaggerDocument);
 
   await app.listen(process.env.PORT ?? 3000);
 }

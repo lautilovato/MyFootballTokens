@@ -10,6 +10,7 @@ import { Team } from '../../src/infrastructure/database/entities/team.entity';
 import { User } from '../../src/infrastructure/database/entities/user.entity';
 import { PacksService } from '../../src/modules/packs/packs.service';
 import { PlayerService } from '../../src/modules/player/player.service';
+import { RankingService } from '../../src/modules/ranking/ranking.service';
 import { cleanPacksData } from './clean-database';
 
 export const ADMIN_KEY_HEADER = 'x-api-key';
@@ -61,6 +62,9 @@ export async function cleanAll(em: EntityManager): Promise<void> {
 export async function resetCaches(app: INestApplication): Promise<void> {
   await app.get(PacksService).bumpStockVersion();
   await app.get(PlayerService).invalidateListCache();
+  // 20-ranking-alta-frecuencia: los e2e siembran corridas directo en la base, sin pasar por
+  // QuotesService; sin esto un test vería el ranking vigente del anterior.
+  await app.get(RankingService).invalidateCurrent();
 }
 
 /** Siembra los jugadores y devuelve sus ids por nombre. */

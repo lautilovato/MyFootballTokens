@@ -1,6 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { WhoScoredAdapter } from '../../adapters/who-scored/who-scored.adapter';
-import { WhoScoredBlockedException } from '../../adapters/who-scored/who-scored.client';
+import {
+  WhoScoredAdapter,
+  WhoScoredBlockedException,
+} from '../../adapters/who-scored/who-scored.adapter';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { PlayerMatchStatsResponseDto, MatchStatsDto } from './dto/player-match-stats-response.dto';
 import { PlayerStatsRefreshResultDto } from './dto/player-stats-refresh-result.dto';

@@ -14,12 +14,25 @@ import { StrategyWithVersion, ValuationStrategyRepository } from './valuation-st
 
 const LOG_CONTEXT = 'ValuationStrategyService';
 
+/** Aviso que corre después de confirmar la activación de una estrategia. */
+export type StrategyActivatedListener = (strategyKey: string) => Promise<void> | void;
+
 @Injectable()
 export class ValuationStrategyService {
+  /**
+   * Quiénes quieren enterarse de una activación (20-ranking-alta-frecuencia, research #5). El
+   * ranking ya depende de este módulo: llamarlo desde acá formaría un ciclo, así que se suscribe.
+   */
+  private readonly activatedListeners: StrategyActivatedListener[] = [];
+
   constructor(
     private readonly repository: ValuationStrategyRepository,
     private readonly logger: PinoLoggerService,
   ) {}
+
+  onActivated(listener: StrategyActivatedListener): void {
+    this.activatedListeners.push(listener);
+  }
 
   async getActiveVersion(): Promise<StrategyWithVersion> {
     const active = await this.repository.findActive();
@@ -71,7 +84,20 @@ export class ValuationStrategyService {
       strategy: key,
       version: activated.version.version,
     });
+    await this.notifyActivated(key);
     return StrategyResponseDto.fromEntity(activated.strategy, activated.version);
+  }
+
+  /** La activación ya está confirmada: un aviso que falla se loguea y no cambia la respuesta. */
+  private async notifyActivated(key: string): Promise<void> {
+    for (const listener of this.activatedListeners) {
+      try {
+        await listener(key);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`strategy activated listener failed: ${reason}`, LOG_CONTEXT);
+      }
+    }
   }
 
   private notFound(key: string): NotFoundException {

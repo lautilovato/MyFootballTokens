@@ -2,13 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { ListingStatus } from '../../infrastructure/database/entities/listing.entity';
-import { raritySqlCase } from '../player/player.model';
+import { currentPriceSql, raritySqlCase } from '../player/player.model';
 
-/**
- * Precio del token = cotización vigente del jugador (FR-001, research #2): el espejo
- * `player.base_value` redondeado, como el momento cero de los sobres. 0 = sin cotización.
- */
-const PRICE_SQL = 'round(p."base_value")::int';
+/** Precio del token = cotización vigente del jugador (FR-001, research #2). 0 = sin cotización. */
+const PRICE_SQL = currentPriceSql('p');
 
 /** Rareza vigente del jugador; sin reputación es `common` (08 FR-068). */
 const RARITY = raritySqlCase('p."world_reputation"', 'common');

@@ -1,0 +1,18 @@
+# Prometheus local para la demo y las mediciones (19-monitoreo-actuator-prometheus, FR-020).
+# Se levanta solo con el perfil `monitoring`: docker compose --profile monitoring up -d
+#
+# Lee /metrics del backend que corre en la máquina de desarrollo (npm run start:dev, puerto 3000).
+# /metrics exige la clave administrativa: llega como secreto de compose (/run/secrets/admin_api_key),
+# nunca escrita en este archivo.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: back
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['host.docker.internal:3000']
+    http_headers:
+      x-api-key:
+        files: [/run/secrets/admin_api_key]

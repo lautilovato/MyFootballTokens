@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { WhoScoredAdapter } from '../../adapters/who-scored/who-scored.adapter';
-import { WhoScoredBlockedException } from '../../adapters/who-scored/who-scored.client';
+import {
+  WhoScoredAdapter,
+  WhoScoredBlockedException,
+} from '../../adapters/who-scored/who-scored.adapter';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { findBestMatch, jaroWinkler, MatchCandidate, normalizeName } from '../../shared/matching/name-matcher';
 import { TeamWhoScoredMatchingResultDto } from './dto/team-whoscored-matching-result.dto';

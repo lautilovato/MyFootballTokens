@@ -1,0 +1,256 @@
+openapi: 3.0.3
+
+info:
+  title: Mercado de Jugadores de Fútbol — Estadísticas del perfil
+  description: >
+    Contrato de la feature 21-metricas-avanzadas. Un único endpoint de lectura que devuelve las
+    estadísticas del usuario de la sesión: resumen, ganancias y pérdidas, composición de la
+    colección y actividad.
+
+    No recibe identificador de usuario (FR-002): el usuario es siempre el de la sesión. No crea
+    ni modifica nada. Todos los números salen de una misma lectura consistente de la base
+    (FR-014) y no hay caché: una operación propia o una corrida de cotización se ven en la
+    consulta siguiente (FR-015). Los créditos son enteros; los porcentajes tienen un decimal y
+    son nulos cuando la base es 0.
+
+    Sin cambios en endpoints existentes.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Profile
+
+paths:
+  /profile/stats:
+    get:
+      tags: [Profile]
+      summary: Estadísticas del usuario de la sesión (FR-001 a FR-016)
+      description: >
+        Resumen (saldo, portfolio a la cotización vigente, patrimonio, cartas), resultado no
+        realizado, realizado y total, gasto en sobres, distribución por rareza y por posición,
+        cartas destacadas y actividad. El valor de adquisición de una carta de sobre es la
+        cotización de su jugador en el momento cero; el de una carta comprada, el precio pagado.
+        Las cartas o ventas sin valor de adquisición quedan fuera de los resultados y se
+        informan en `excludedCards` / `excludedSales`.
+      operationId: getProfileStats
+      responses:
+        '200':
+          description: Estadísticas (con ceros y listas vacías si el usuario no tiene cartas ni operaciones)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileStats' }
+              example:
+                computedAt: '2026-11-29T15:04:05.000Z'
+                summary: { balance: 900, portfolioValue: 1400, netWorth: 2300, cards: 3, distinctPlayers: 3, listedCards: 1, unquotedCards: 0 }
+                results:
+                  unrealized: { credits: 0, percent: 0.0, includedCards: 3, excludedCards: 0 }
+                  realized: { credits: 150, percent: 75.0, includedSales: 1, excludedSales: 0 }
+                  total: { credits: 300, percent: 15.0, initialGrant: 2000 }
+                  packs: { spent: 1000, zeroMomentValue: 1200 }
+                collection:
+                  byRarity:
+                    - { rarity: legendary, cards: 0, value: 0 }
+                    - { rarity: epic, cards: 1, value: 800 }
+                    - { rarity: rare, cards: 1, value: 400 }
+                    - { rarity: common, cards: 1, value: 200 }
+                  byPosition:
+                    - { position: GK, cards: 0, value: 0 }
+                    - { position: DF, cards: 1, value: 200 }
+                    - { position: MF, cards: 1, value: 400 }
+                    - { position: FW, cards: 1, value: 800 }
+                    - { position: UNKNOWN, cards: 0, value: 0 }
+                  # Listas acortadas en el ejemplo; con estas 3 cartas, mostValuable tendría las 3.
+                  mostValuable: []
+                  topGainers: []
+                  topLosers: []
+                activity:
+                  packs: { count: 4, credits: 1000 }
+                  purchases: { count: 2, credits: 600 }
+                  sales: { count: 1, credits: 350 }
+                  firstOperationAt: '2026-11-02T18:20:00.000Z'
+        '401':
+          description: UNAUTHENTICATED — sin sesión o sesión inválida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  schemas:
+    ProfileStats:
+      type: object
+      required: [computedAt, summary, results, collection, activity]
+      properties:
+        computedAt:
+          type: string
+          format: date-time
+          description: Momento de la lectura (FR-016)
+        summary: { $ref: '#/components/schemas/Summary' }
+        results: { $ref: '#/components/schemas/Results' }
+        collection: { $ref: '#/components/schemas/Collection' }
+        activity: { $ref: '#/components/schemas/Activity' }
+
+    Summary:
+      type: object
+      description: FR-004. `netWorth = balance + portfolioValue`.
+      required: [balance, portfolioValue, netWorth, cards, distinctPlayers, listedCards, unquotedCards]
+      properties:
+        balance: { type: integer, minimum: 0, description: Saldo de créditos }
+        portfolioValue: { type: integer, minimum: 0, description: Suma de la cotización vigente de cada carta }
+        netWorth: { type: integer, minimum: 0, description: Saldo + portfolio }
+        cards: { type: integer, minimum: 0, description: Cartas del usuario (las del inventario) }
+        distinctPlayers: { type: integer, minimum: 0 }
+        listedCards: { type: integer, minimum: 0, description: Cartas con publicación activa; siguen contando en el portfolio }
+        unquotedCards: { type: integer, minimum: 0, description: Cartas de jugadores sin cotización vigente; no suman valor }
+
+    Results:
+      type: object
+      required: [unrealized, realized, total, packs]
+      properties:
+        unrealized:
+          type: object
+          description: FR-006. Cartas actuales con cotización y valor de adquisición.
+          required: [credits, percent, includedCards, excludedCards]
+          properties:
+            credits: { type: integer, description: Σ (cotización vigente − valor de adquisición) }
+            percent: { $ref: '#/components/schemas/Percent' }
+            includedCards: { type: integer, minimum: 0 }
+            excludedCards: { type: integer, minimum: 0, description: Con cotización pero sin valor de adquisición }
+        realized:
+          type: object
+          description: FR-007. Ventas del usuario.
+          required: [credits, percent, includedSales, excludedSales]
+          properties:
+            credits: { type: integer, description: Σ (precio cobrado − valor de adquisición) }
+            percent: { $ref: '#/components/schemas/Percent' }
+            includedSales: { type: integer, minimum: 0 }
+            excludedSales: { type: integer, minimum: 0, description: Ventas de cartas sin valor de adquisición }
+        total:
+          type: object
+          description: FR-008. `credits = netWorth − initialGrant`.
+          required: [credits, percent, initialGrant]
+          properties:
+            credits: { type: integer }
+            percent: { $ref: '#/components/schemas/Percent' }
+            initialGrant: { type: integer, minimum: 0, description: Créditos de la entrega inicial }
+        packs:
+          type: object
+          description: FR-009
+          required: [spent, zeroMomentValue]
+          properties:
+            spent: { type: integer, minimum: 0, description: Créditos gastados en sobres }
+            zeroMomentValue: { type: integer, minimum: 0, description: Cotización en el momento cero de las cartas obtenidas de sobres }
+
+    Collection:
+      type: object
+      required: [byRarity, byPosition, mostValuable, topGainers, topLosers]
+      properties:
+        byRarity:
+          type: array
+          description: FR-011. Siempre las cuatro, en orden legendary, epic, rare, common.
+          minItems: 4
+          maxItems: 4
+          items:
+            type: object
+            required: [rarity, cards, value]
+            properties:
+              rarity: { $ref: '#/components/schemas/Rarity' }
+              cards: { type: integer, minimum: 0 }
+              value: { type: integer, minimum: 0 }
+        byPosition:
+          type: array
+          description: FR-011. Siempre las cinco, en orden GK, DF, MF, FW, UNKNOWN.
+          minItems: 5
+          maxItems: 5
+          items:
+            type: object
+            required: [position, cards, value]
+            properties:
+              position: { type: string, enum: [GK, DF, MF, FW, UNKNOWN] }
+              cards: { type: integer, minimum: 0 }
+              value: { type: integer, minimum: 0 }
+        mostValuable:
+          type: array
+          description: FR-012. Hasta 5; cotización vigente desc, nombre asc, número asc.
+          maxItems: 5
+          items: { $ref: '#/components/schemas/HighlightCard' }
+        topGainers:
+          type: array
+          description: FR-012. Hasta 3 con diferencia > 0; diferencia desc, porcentaje desc, tokenId asc.
+          maxItems: 3
+          items: { $ref: '#/components/schemas/HighlightCard' }
+        topLosers:
+          type: array
+          description: FR-012. Hasta 3 con diferencia < 0; diferencia asc, porcentaje asc, tokenId asc.
+          maxItems: 3
+          items: { $ref: '#/components/schemas/HighlightCard' }
+
+    HighlightCard:
+      type: object
+      required: [tokenId, serial, rarity, player, currentValue, acquisitionValue, change, changePercent]
+      properties:
+        tokenId: { type: string, format: uuid }
+        serial: { type: integer, minimum: 1, maximum: 100, description: Número de carta (15) }
+        rarity: { $ref: '#/components/schemas/Rarity' }
+        player:
+          type: object
+          description: El mismo `PlayerCardDto` que devuelven el catálogo y el historial (10).
+        currentValue: { type: integer, minimum: 0 }
+        acquisitionValue: { type: integer, nullable: true }
+        change: { type: integer, nullable: true, description: currentValue − acquisitionValue }
+        changePercent: { $ref: '#/components/schemas/Percent' }
+
+    Activity:
+      type: object
+      description: FR-013
+      required: [packs, purchases, sales, firstOperationAt]
+      properties:
+        packs: { $ref: '#/components/schemas/CountAndCredits' }
+        purchases: { $ref: '#/components/schemas/CountAndCredits' }
+        sales: { $ref: '#/components/schemas/CountAndCredits' }
+        firstOperationAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Primera apertura, compra o venta; nula si no operó
+
+    CountAndCredits:
+      type: object
+      required: [count, credits]
+      properties:
+        count: { type: integer, minimum: 0 }
+        credits: { type: integer, minimum: 0, description: Gastados (sobres, compras) o cobrados (ventas) }
+
+    Percent:
+      type: number
+      nullable: true
+      description: Un decimal; nulo si la base es 0
+
+    Rarity:
+      type: string
+      enum: [common, rare, epic, legendary]
+
+    ApiError:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:
+          type: string
+          enum: [UNAUTHENTICATED, INTERNAL_ERROR]
+        message: { type: string }
+        correlationId: { type: string }
+        details:
+          type: array
+          items: { type: string }

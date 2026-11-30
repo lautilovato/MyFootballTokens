@@ -8,8 +8,10 @@ export class AppController {
   constructor(private readonly appService: AppService) {}
 
   /**
-   * Sonda de vida sin autenticación: solo confirma que el proceso responde. No toca base de
-   * datos ni caché, así que un 200 acá no dice nada sobre sus dependencias.
+   * Respuesta mínima sin autenticación: solo confirma que el proceso responde. No toca base de
+   * datos ni caché, así que un 200 acá no dice nada sobre sus dependencias. Para monitoreo están
+   * `/health/live` y `/health/ready` (19-monitoreo-actuator-prometheus); esta ruta se mantiene
+   * por compatibilidad.
    */
   @Get()
   @ApiOperation({ summary: 'Sonda de vida de la API' })

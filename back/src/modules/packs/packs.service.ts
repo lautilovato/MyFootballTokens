@@ -1,8 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { CACHE_MANAGER, type Cache } from '@nestjs/cache-manager';
 import {
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -10,6 +8,7 @@ import {
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { CorrelationIdStore } from '../../shared/logging/correlation-id.store';
+import { AppCache } from '../../shared/cache/app-cache.service';
 import { PinoLoggerService } from '../../shared/logging/pino-logger.service';
 import { PlayerService } from '../player/player.service';
 import { TokensService } from '../tokens/tokens.service';
@@ -53,7 +52,7 @@ export class PacksService implements OnModuleInit {
     private readonly tokensService: TokensService,
     private readonly playerService: PlayerService,
     private readonly logger: PinoLoggerService,
-    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly cache: AppCache,
     private readonly schedulerRegistry: SchedulerRegistry,
   ) {}
 
@@ -125,7 +124,7 @@ export class PacksService implements OnModuleInit {
    */
   async bumpStockVersion(): Promise<void> {
     try {
-      const current = (await this.cache.get<number>(PACKS_STOCK_VERSION_KEY)) ?? 0;
+      const current = (await this.cache.get<number>('packs', PACKS_STOCK_VERSION_KEY)) ?? 0;
       // TTL 0 = sin expiración: el contador debe sobrevivir al TTL de las entradas que versiona.
       await this.cache.set(PACKS_STOCK_VERSION_KEY, current + 1, 0);
     } catch (error) {
@@ -137,9 +136,9 @@ export class PacksService implements OnModuleInit {
 
   /** Tipos de sobre con precio, cartas, stock y probabilidades en vivo (FR-010). */
   async getCatalog(): Promise<PackCatalogResponseDto> {
-    const version = (await this.cacheGet<number>(PACKS_STOCK_VERSION_KEY)) ?? 0;
+    const version = (await this.cache.get<number>('packs', PACKS_STOCK_VERSION_KEY)) ?? 0;
     const cacheKey = catalogCacheKey(version);
-    const cached = await this.cacheGet<PackCatalogResponseDto>(cacheKey);
+    const cached = await this.cache.get<PackCatalogResponseDto>('packs', cacheKey);
     if (cached) return cached;
 
     const [stockGenerated, remaining, cards] = await Promise.all([
@@ -153,7 +152,7 @@ export class PacksService implements OnModuleInit {
       types: catalogTypes(this.config, remaining, cards),
     };
 
-    await this.cacheSet(cacheKey, result);
+    await this.cache.set(cacheKey, result);
     return result;
   }
 
@@ -272,23 +271,6 @@ export class PacksService implements OnModuleInit {
     this.schedulerRegistry.addCronJob(PACKS_CRON_JOB_NAME, job);
     job.start();
     this.logger.event(LOG_CONTEXT, 'packs scheduler registered', { cron: cronTime, nextRun: job.nextDate().toISO() });
-  }
-
-  private async cacheGet<T>(key: string): Promise<T | undefined> {
-    try {
-      return (await this.cache.get<T>(key)) ?? undefined;
-    } catch (error) {
-      this.logger.warn(`packs cache read failed: ${describe(error)}`, LOG_CONTEXT);
-      return undefined;
-    }
-  }
-
-  private async cacheSet(key: string, value: unknown): Promise<void> {
-    try {
-      await this.cache.set(key, value);
-    } catch (error) {
-      this.logger.warn(`packs cache write failed: ${describe(error)}`, LOG_CONTEXT);
-    }
   }
 }
 
