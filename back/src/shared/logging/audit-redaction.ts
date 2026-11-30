@@ -38,7 +38,6 @@ export const MAX_PARAMS_BYTES = 8192;
 
 const DEPTH_LIMIT = '[depth limit]';
 const CIRCULAR = '[circular]';
-const EMAIL = /^([^\s@])[^\s@]*@([^\s@]+\.[^\s@]+)$/;
 
 export interface AuditParamsInput {
   path: Record<string, unknown>;
@@ -62,10 +61,19 @@ export function isSecretKey(key: string): boolean {
   return SECRET_KEYS.has(normalized) || SECRET_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
 }
 
-/** `lauti@example.com` → `l***@example.com`. Un texto que no es un email vuelve igual. */
+/**
+ * `lauti@example.com` → `l***@example.com`. Un texto que no es un email vuelve igual.
+ *
+ * Email: sin espacios, una sola `@` con algo antes, y un dominio con un punto que no está ni al
+ * principio ni al final. Se valida sin regex para no depender de un patrón con backtracking.
+ */
 export function maskEmail(value: string): string {
-  const match = EMAIL.exec(value);
-  return match ? `${match[1]}***@${match[2]}` : value;
+  const at = value.indexOf('@');
+  if (at < 1 || value.includes('@', at + 1) || /\s/.test(value)) return value;
+  const domain = value.slice(at + 1);
+  const dot = domain.indexOf('.', 1);
+  if (dot === -1 || dot > domain.length - 2) return value;
+  return `${value[0]}***@${domain}`;
 }
 
 /** R3: corta a `MAX_STRING` caracteres y deja la marca con lo que se cortó. */

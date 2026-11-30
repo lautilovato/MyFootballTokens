@@ -15,7 +15,7 @@
  * `pg_stat_database` (research #2): no hay métrica de producción para eso.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -79,6 +79,27 @@ function requireEnv(name: string): string {
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Carpetas donde se instalan `docker` y `git`. Los ejecutables se buscan solo acá y no en el `PATH`
+ * del proceso, que se puede modificar para que se ejecute otro binario con el mismo nombre.
+ */
+const BINARY_DIRS =
+  process.platform === 'win32'
+    ? [
+        String.raw`C:\Program Files\Docker\Docker\resources\bin`,
+        join(os.homedir(), 'AppData', 'Local', 'Programs', 'DockerDesktop', 'resources', 'bin'),
+        String.raw`C:\Program Files\Git\cmd`,
+      ]
+    : ['/usr/bin', '/bin', '/usr/local/bin', '/opt/homebrew/bin', '/Applications/Docker.app/Contents/Resources/bin'];
+
+/** Ruta absoluta de un ejecutable, buscada en `BINARY_DIRS`. */
+function binary(name: string): string {
+  const file = process.platform === 'win32' ? `${name}.exe` : name;
+  const found = BINARY_DIRS.map((dir) => join(dir, file)).find((candidate) => existsSync(candidate));
+  if (!found) throw new LoadError(`No se encontró ${name} en: ${BINARY_DIRS.join(', ')}`);
+  return found;
+}
 
 // --- HTTP ---------------------------------------------------------------------------------------
 
@@ -162,9 +183,19 @@ interface MetricsSnapshot {
   count: number;
 }
 
+/** `a="1",b="x\"y"` → `{ a: '1', b: 'x\"y' }`. Recorre el texto a mano: un regex con escapes hace backtracking. */
 function parseLabels(raw: string): Record<string, string> {
   const labels: Record<string, string> = {};
-  for (const match of raw.matchAll(/(\w+)="((?:[^"\\]|\\.)*)"/g)) labels[match[1]] = match[2];
+  let i = 0;
+  while (i < raw.length) {
+    const open = raw.indexOf('="', i);
+    if (open === -1) break;
+    const name = raw.slice(i, open).trim();
+    let end = open + 2;
+    while (end < raw.length && raw[end] !== '"') end += raw[end] === '\\' ? 2 : 1;
+    labels[name] = raw.slice(open + 2, end);
+    i = raw[end + 1] === ',' ? end + 2 : end + 1;
+  }
   return labels;
 }
 
@@ -195,9 +226,10 @@ async function readMetrics(url: string): Promise<MetricsSnapshot> {
 // --- PostgreSQL ---------------------------------------------------------------------------------
 
 function psql(sql: string): string {
+  const docker = binary('docker');
   try {
     return execFileSync(
-      'docker',
+      docker,
       ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', DATABASE, '-tAc', sql],
       { cwd: BACK_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     ).trim();
@@ -239,7 +271,7 @@ const round = (value: number, digits = 1) => Number(value.toFixed(digits));
 
 function git(args: string[]): string {
   try {
-    return execFileSync('git', args, { cwd: REPO_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync(binary('git'), args, { cwd: REPO_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
   }

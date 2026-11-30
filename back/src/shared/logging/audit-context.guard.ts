@@ -18,11 +18,16 @@ export class AuditContextGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    if (context.getType() !== 'http') return true;
+    this.annotate(context);
+    return true;
+  }
+
+  private annotate(context: ExecutionContext): void {
+    if (context.getType() !== 'http') return;
     try {
       const http = context.switchToHttp();
       const audit = getAuditContext(http.getResponse<Response>());
-      if (!audit) return true;
+      if (!audit) return;
 
       const request = http.getRequest<Request>();
       const targets = [context.getHandler(), context.getClass()];
@@ -35,6 +40,5 @@ export class AuditContextGuard implements CanActivate {
     } catch {
       // Auditar nunca hace fallar un pedido (FR-014).
     }
-    return true;
   }
 }

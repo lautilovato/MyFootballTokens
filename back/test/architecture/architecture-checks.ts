@@ -197,7 +197,7 @@ function exportedEntityValues(entityFile: string): Set<string> {
     if (ts.isEnumDeclaration(statement)) names.add(statement.name.text);
     if (
       ts.isVariableStatement(statement) &&
-      statement.declarationList.flags & ts.NodeFlags.Const
+      (statement.declarationList.flags & ts.NodeFlags.Const) !== 0
     ) {
       for (const decl of statement.declarationList.declarations) {
         if (ts.isIdentifier(decl.name)) names.add(decl.name.text);
